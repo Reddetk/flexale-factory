@@ -1,5 +1,7 @@
 node_modules/
 state/
+/workspace/
+/inbox/
 *.log
 .env
 .env.*

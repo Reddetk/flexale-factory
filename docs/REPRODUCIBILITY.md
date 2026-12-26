@@ -1,0 +1,38 @@
+# Воспроизводимость фабрики
+
+Цель: с любой машины `git clone` репозитория `flexale-factory` и выполнить сценарии ниже.
+Дата проверки: 2026-12-26.
+
+## Сценарии
+
+| # | Сценарий | Команда | Что нужно | Что проверяется |
+|---|---|---|---|---|
+| R0 | Окружение (offline) | `make doctor` | Node ≥ 22, Python 3.11+, git, GNU Make | версии, remote, наличие/отсутствие OpenCode, Docker; жёсткие FAIL только по Node/Python/git |
+| R1 | Статические конфиги | `make check` | только Node | 6 алиасов моделей резолвятся по вшитому снимку `config/catalog.snapshot.json`; штат 14 позиций / 32 слота; доски Kanban 5 / Sprint 9; эпик-матрица валидна; OpenCode и `~/.config/opencode` НЕ нужны |
+| R2 | Unit-тесты | `make test` | только Node | 27 тестов: модели, рабочие места, доски, эпики, hire/Teach (fake client), диспетчер фаз, GitLab-события |
+| R3 | Bootstrap workspace | `make workspace-init && make workspace-check` | только Node | `./workspace` создаётся из `workspace-template`: протокол, DoR/DoD, шаблоны, 14 фреймов, гейты `tools/*.py`; проверяются все фреймы позиций |
+| R4 | План найма (offline) | `make hire-dry` | Node + snapshot | все 32 слота получают агента, алиас модели, animal-имя сессии, число правил/инструкций; ничего не создаётся |
+| R5 | Live-проверка моделей и MCP | `make check-live` | запущенный OpenCode + `~/.config/opencode/opencode.json` + workspace | живой каталог `/api/model`, MCP-серверы из конфига OpenCode, workspace, doctor --live |
+| R6 | Live-найм и Teach | `make hire` (`WORKSPACE=../Diplom`), `node src/cli.mjs teach:check --apply` | OpenCode server, открытые сессии | создаются постоянные сессии `<animal>-<position>`, инструкции, permissions; слот `active` только после `SKILL.md` |
+| R7 | Live-диспетчер | `make serve` / `make dispatch T=… PHASE=…` | OpenCode + workspace с `dispatch: auto`; для спринт-ролей `sprint: S-NN` | фазы `build → In Review`, GitLab webhook, `accept → Done`; companion-переходы |
+| R8 | Инфраструктура (опционально) | `docker compose up -d` в `deploy/docmost`; Plane self-hosted; GitLab webhook | Docker, `.env`, токены | Docmost на :3000; Plane; GitLab → `/hooks/gitlab` |
+
+## Что НЕ переносится через git (нужно на новой машине)
+
+- `state/` — нанятые сессии, run-журналы (gitignored). На новой машине создаётся заново: `make hire` + `teach:check --apply`.
+- `.env` и секреты: `DOCMOST_APP_SECRET`, `DOCMOST_DB_PASSWORD`, `GITLAB_WEBHOOK_SECRET`, токены GitLab/Plane.
+- `~/.config/opencode/*` — OpenCode CLI, провайдеры, MCP-серверы, сервисная авторизация (нужны для R5–R7).
+- `workspace/` — создаётся `make workspace-init` либо `WORKSPACE=../Diplom`.
+- Внешние сервисы: поднятый OpenCode server, Docker-инстансы Docmost/Plane/GitLab.
+
+## Критерий приёмки воспроизводимости
+
+На чистой копии без `Diplom` и без `state/` команды:
+`make check`, `make test`, `make workspace-init`, `make workspace-check`, `make hire-dry`
+завершаются с кодом 0. Команда `make doctor` не падает на обязательных проверках. Live-сценарии (R5–R8) требуют окружения, перечисленного в таблице.
+
+## Замечания
+
+- `config/catalog.snapshot.json` — снимок только 9 моделей, на которые ссылаются алиасы; обновляется `make catalog-snapshot` (нужен живой OpenCode). Живые цены/доступность проверяет `make check-live`.
+- Полный live-скрипт на другой машине требует настроенного `~/.config/opencode/opencode.json` с MCP `goca`, `github`, `browse`, `playwright`, `drawio`, `open-notebook`, `word`, `context-mode`; без него `workplaces:check --offline` пропускает проверку MCP.
+- GitLab-поток проверяется unit-тестами (`test/gitlab.test.mjs`); живой webhook требует GitLab-проект и секрет.

@@ -8,6 +8,7 @@ import { installAgentFiles, hireSlot, teachCheck } from "./hire.mjs";
 import { OpenCodeClient, loadGlobalDenyRules } from "./opencode.mjs";
 import { validateBoards } from "./boards.mjs";
 import { validateEpics } from "./epics.mjs";
+import { initWorkspace, checkWorkspace } from "./workspace.mjs";
 import { Dispatcher, phaseForState, parseFrontMatter } from "./dispatch.mjs";
 import { ingestInbox, tickOnce, startServer } from "./runner.mjs";
 
@@ -49,7 +50,10 @@ function loadAll(flags) {
   const models = loadJson(modelsPath);
   const workplaces = loadJsonFile(workplacesPath);
   const factory = loadJsonFile(factoryPath);
-  const workspace = resolve(ROOT, flags.workspace || factory.workspace);
+  const workspace = resolve(
+    ROOT,
+    flags.workspace || process.env.FACTORY_WORKSPACE || factory.workspace,
+  );
   const ocPath = opencodeConfigPath(flags);
   const opencode = JSON.parse(readFileSync(ocPath, "utf8"));
   const knownMcp = loadKnownMcp(ocPath);
@@ -168,6 +172,70 @@ function cmdWorkplacesLink(positional, flags) {
   return 0;
 }
 
+function cmdWorkspaceInit(flags) {
+  const factoryPath = resolve(flags.factory || join(ROOT, "config", "factory.json"));
+  const factory = existsSync(factoryPath) ? loadJsonFile(factoryPath) : {};
+  const workspace = flags.workspace || "workspace";
+  try {
+    const r = initWorkspace({ root: ROOT, workspace, template: "workspace-template", inbox: factory.inboxDir || "inbox" });
+    if (r.skipped) {
+      console.log(`[skip] ${r.reason}`);
+      return 1;
+    }
+    console.log(`[ok] workspace создан: ${r.workspace} из ${r.template}`);
+    return 0;
+  } catch (e) {
+    console.log(`[FAIL] ${e.message}`);
+    return 1;
+  }
+}
+
+function cmdWorkspaceCheck(flags) {
+  const factory = loadJsonFile(resolve(flags.factory || join(ROOT, "config", "factory.json")));
+  const workplaces = loadJsonFile(workplacesConfigPath(flags));
+  const workspace = flags.workspace || process.env.FACTORY_WORKSPACE || factory.workspace;
+  const r = checkWorkspace({ root: ROOT, workspace, workplaces });
+  if (r.ok) {
+    console.log(`[ok] workspace ${workspace}: обязательные файлы и фреймы на месте`);
+    return 0;
+  }
+  for (const e of r.errors) console.log(`[FAIL] ${e}`);
+  return 1;
+}
+
+function cmdCatalogSnapshot(flags) {
+  const cfg = loadJson(modelsConfigPath(flags));
+  const refs = new Set();
+  for (const entry of Object.values(cfg.aliases || {})) {
+    for (const id of entry.chain || []) refs.add(id);
+    const a = cfg.assignments?.[entry.alias] || null;
+    if (a) for (const id of Array.isArray(a) ? a : [a]) refs.add(id);
+  }
+  for (const [alias, a] of Object.entries(cfg.assignments || {})) {
+    if (a) for (const id of Array.isArray(a) ? a : [a]) refs.add(id);
+  }
+  const live = loadLiveCatalog();
+  const slim = live
+    .filter((m) => refs.has(`${m.providerID}/${m.id ?? m.modelID}`))
+    .map((m) => ({
+      providerID: m.providerID,
+      id: m.id ?? m.modelID,
+      name: m.name,
+      status: m.status,
+      enabled: m.enabled,
+      capabilities: {
+        input: m.capabilities?.input || [],
+        tools: m.capabilities?.tools === true,
+      },
+      limit: { context: m.limit?.context ?? null },
+      cost: m.cost || [],
+    }));
+  const out = flags.out ? resolve(flags.out) : join(ROOT, "config", "catalog.snapshot.json");
+  writeJson(out, slim);
+  console.log(`[ok] снимок каталога: ${slim.length} моделей из ${refs.size} ссылок -> ${out}`);
+  return 0;
+}
+
 function cmdModelsCheck(flags) {
   const cfg = loadJson(resolve(flags.config || join(ROOT, "config", "models.json")));
   const res = checkModelsConfig(cfg, catalogFromFlags(flags));
@@ -181,8 +249,10 @@ function cmdWorkplacesCheck(flags) {
   const cfg = loadJsonFile(resolve(flags.config || join(ROOT, "config", "workplaces.json")));
   const modelsCfg = loadJson(resolve(flags.models || join(ROOT, "config", "models.json")));
   const ocPath = opencodeConfigPath(flags);
-  const knownMcp = existsSync(ocPath) ? loadKnownMcp(ocPath) : null;
-  if (!knownMcp) console.log(`[warn] не прочитан конфиг OpenCode ${ocPath}; MCP не проверялись`);
+  const offline = flags.offline === true;
+  const knownMcp = offline ? null : existsSync(ocPath) ? loadKnownMcp(ocPath) : null;
+  if (offline) console.log("[offline] MCP не проверялись (offline-режим)");
+  else if (!knownMcp) console.log(`[warn] не прочитан конфиг OpenCode ${ocPath}; MCP не проверялись`);
   const res = validateWorkplaces(cfg, { aliases: Object.keys(modelsCfg.aliases || {}), knownMcp });
   const byDept = {};
   for (const s of res.slots) byDept[s.department] = (byDept[s.department] || 0) + 1;
@@ -423,6 +493,9 @@ const cmd = positional[0] || "check";
 let code = 0;
 if (cmd === "models:check") code = cmdModelsCheck(flags);
 else if (cmd === "models:list") code = cmdModelsList(flags);
+else if (cmd === "workspace:init") code = cmdWorkspaceInit(flags);
+else if (cmd === "workspace:check") code = cmdWorkspaceCheck(flags);
+else if (cmd === "catalog:snapshot") code = cmdCatalogSnapshot(flags);
 else if (cmd === "models:assign") code = cmdModelsAssign(positional, flags);
 else if (cmd === "workplaces:link") code = cmdWorkplacesLink(positional, flags);
 else if (cmd === "workplaces:check") code = cmdWorkplacesCheck(flags);
@@ -442,7 +515,7 @@ else if (cmd === "check") {
   const e = cmdEpicsCheck(flags);
   code = code || w || b || e;
 } else {
-  console.error("Команды: check | models:check | models:list | models:assign | boards:check | epics:check | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
+  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | epics:check | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
   code = 2;
 }
 if (code !== null && code !== undefined) process.exit(code);

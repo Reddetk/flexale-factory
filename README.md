@@ -22,9 +22,25 @@
 ## Команды
 
 ```sh
-npm run check             # фасад по живому каталогу + штат
-npm run check:models      # только модели
-npm run check:workplaces  # только рабочие места
+make doctor               # проверка окружения (offline)
+make check                # offline-валидация по снимку каталога (без OpenCode)
+make test                 # unit-тесты
+make workspace-init       # создать ./workspace из workspace-template
+make workspace-check      # проверить workspace и фреймы
+make hire-dry             # dry-run найма по снимку
+make check-live           # live: OpenCode каталог + MCP + workspace
+make hire                 # живой найм (WORKSPACE=../Diplom)
+make serve                # диспетчер + вебхуки (:4310)
+make dispatch T=T-0230 PHASE=build   # одна фаза вручную
+make catalog-snapshot     # обновить config/catalog.snapshot.json
+```
+
+Сценарии воспроизводимости и что именно проверяется — `docs/REPRODUCIBILITY.md`.
+
+Эквиваленты без make (нужен только Node там, где нет GNU Make):
+
+```sh
+node src/cli.mjs check    # живой check вместо make check
 node src/cli.mjs workplaces:list
 node src/cli.mjs boards:check
 node src/cli.mjs epics:check

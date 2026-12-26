@@ -47,6 +47,7 @@ make catalog-snapshot     # обновить config/catalog.snapshot.json
 ```
 
 Сценарии воспроизводимости и что именно проверяется — `docs/REPRODUCIBILITY.md`.
+Фактический жизненный цикл тикетов (Kanban-создание story и Sprint-реализация) — `docs/TICKET-LIFECYCLE.md`.
 
 Эквиваленты без make (нужен только Node там, где нет GNU Make):
 

@@ -1,0 +1,21 @@
+{
+  "$comment": "Типы спринтов — единица работы с целью. PBR — реализация новых user stories и change requests (изменение бизнес-логики, контрактов, API). MANAGEMENT SUPPLY (maintenance/support) — поддерживающий: закрытие/поиск багов, техдолг, стабильность. Спринт выбирает элементы только разрешённых типов.",
+  "types": {
+    "pbr": {
+      "title": "PBR — реализация функционала",
+      "goal": "Реализация новых user stories и change requests (изменение бизнес-логики, контрактов, API, данных)",
+      "allowed_item_types": ["story", "change_request", "task", "spike"],
+      "ceremonies": ["Sprint Planning", "Backlog Refinement (PBR)", "Sprint Review", "Retrospective"],
+      "sources": ["docs/research/backlog-sources.md", "docs/research/change-requests.md"]
+    },
+    "management-supply": {
+      "title": "MANAGEMENT SUPPLY — поддерживающий",
+      "goal": "Поддержка и стабильность: закрытие багов, поиск багов, техдолг, мелкие улучшения",
+      "aliases": ["maintenance", "support"],
+      "allowed_item_types": ["bug", "tech_debt", "task"],
+      "ceremonies": ["Sprint Planning", "Bug triage / bug hunt", "Sprint Review", "Retrospective"],
+      "sources": ["Azure DevOps Scrum best practices", "docs/research/backlog-sources.md"]
+    }
+  },
+  "ceremonies_common": ["Sprint Planning", "Sprint Review", "Retrospective"]
+}

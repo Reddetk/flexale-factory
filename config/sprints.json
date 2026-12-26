@@ -1,0 +1,4 @@
+{
+  "$comment": "Реестр спринтов: S-NN -> type (pbr | management-supply), goal, status (planned|active|closed), capacity_h, items[] (PB-NNN). Заполняется backlog:plan --sprint S-NN --type ... --goal \"...\" --apply; проверяется sprints:check. Типы элементов спринта ограничены allowed_item_types из sprint-types.json.",
+  "sprints": []
+}

@@ -8,8 +8,8 @@
 | # | Сценарий | Команда | Что нужно | Что проверяется |
 |---|---|---|---|---|
 | R0 | Окружение (offline) | `make doctor` | Node ≥ 22, Python 3.11+, git, GNU Make | версии, remote, наличие/отсутствие OpenCode, Docker; жёсткие FAIL только по Node/Python/git |
-| R1 | Статические конфиги | `make check` | только Node | 6 алиасов моделей резолвятся по вшитому снимку `config/catalog.snapshot.json`; штат 15 позиций / 33 слота; доски Kanban 5 / Sprint 10; эпик-матрица, продуктовый бэклог и критерии (DoR/DoD — 2 отдельные сущности) валидны; OpenCode и `~/.config/opencode` НЕ нужны |
-| R2 | Unit-тесты | `make test` | только Node | 33 теста: модели, рабочие места, доски, критерии, эпики, бэклог/спринт-планирование, hire/Teach (fake client), диспетчер фаз, GitLab-события |
+| R1 | Статические конфиги | `make check` | только Node | 6 алиасов моделей резолвятся по вшитому снимку `config/catalog.snapshot.json`; штат 15 позиций / 33 слота; доски Kanban 5 / Sprint 10; эпик-матрица, продуктовый бэклог, change requests и типы/реестр спринтов валидны; критерии (DoR/DoD — 2 отдельные сущности); OpenCode и `~/.config/opencode` НЕ нужны |
+| R2 | Unit-тесты | `make test` | только Node | 36 тестов: модели, рабочие места, доски, критерии, эпики, бэклог/спринт-планирование, change requests, типы спринтов, hire/Teach (fake client), диспетчер фаз, GitLab-события |
 | R3 | Bootstrap workspace | `make workspace-init && make workspace-check` | только Node | `./workspace` создаётся из `workspace-template`: протокол, отдельные `team/dor.md` и `team/dod.md`, шаблоны, 14 фреймов, гейты `tools/*.py`; проверяются все фреймы позиций |
 | R4 | План найма (offline) | `make hire-dry` | Node + snapshot | все 33 слота получают агента, алиас модели, animal-имя сессии, число правил/инструкций; ничего не создаётся |
 | R5 | Live-проверка моделей и MCP | `make check-live` | запущенный OpenCode + `~/.config/opencode/opencode.json` + workspace | живой каталог `/api/model`, MCP-серверы из конфига OpenCode, workspace, doctor --live |
@@ -31,7 +31,7 @@
 `make check`, `make test`, `make workspace-init`, `make workspace-check`, `make hire-dry`
 завершаются с кодом 0. Команда `make doctor` не падает на обязательных проверках. Live-сценарии (R5–R8) требуют окружения, перечисленного в таблице.
 
-Проверено на чистом `git clone` в temp-каталог 2026-12-26: `make check` (0), `make test` (0, 33/33), `make workspace-init` (0), `make workspace-check` (0), `make hire-dry` (0, 33 слота), `make doctor` (preflight ok offline).
+Проверено на чистом `git clone` в temp-каталог 2026-12-26: `make check` (0), `make test` (0, 36/36), `make workspace-init` (0), `make workspace-check` (0), `make hire-dry` (0, 33 слота), `make doctor` (preflight ok offline).
 
 ## Замечания
 

@@ -10,6 +10,8 @@ import { validateBoards } from "./boards.mjs";
 import { validateEpics } from "./epics.mjs";
 import { validateCriteria } from "./criteria.mjs";
 import { validateBacklog, scoreItem, planSprint } from "./backlog.mjs";
+import { validateChangeRequests } from "./change-requests.mjs";
+import { validateSprintTypes, validateSprints } from "./sprints.mjs";
 import { initWorkspace, checkWorkspace } from "./workspace.mjs";
 import { Dispatcher, phaseForState, parseFrontMatter } from "./dispatch.mjs";
 import { ingestInbox, tickOnce, startServer } from "./runner.mjs";
@@ -297,15 +299,46 @@ function backlogFiles(flags) {
   return {
     backlogPath: resolve(flags.backlog || join(ROOT, "config", "backlog.json")),
     epicsPath: resolve(flags.epics || join(ROOT, "config", "epics.json")),
+    crPath: resolve(flags["change-requests"] || join(ROOT, "config", "change-requests.json")),
+    sprintsPath: resolve(flags.sprints || join(ROOT, "config", "sprints.json")),
+    typesPath: resolve(flags["sprint-types"] || join(ROOT, "config", "sprint-types.json")),
   };
 }
 
+function loadCrsIfExists(path) {
+  return existsSync(path) ? loadJsonFile(path) : { requests: [] };
+}
+
+function cmdChangeRequestsCheck(flags) {
+  const { crPath } = backlogFiles(flags);
+  const cfg = loadJsonFile(crPath);
+  const res = validateChangeRequests(cfg);
+  console.log(`[${res.ok ? "ok" : "FAIL"}] change requests: ${res.stats.requests} шт.; ${JSON.stringify(res.stats.byStatus)}`);
+  for (const e of res.errors) console.log(`[FAIL] ${e}`);
+  return res.ok ? 0 : 1;
+}
+
+function cmdSprintsCheck(flags) {
+  const { sprintsPath, typesPath, backlogPath } = backlogFiles(flags);
+  const typesCfg = loadJsonFile(typesPath);
+  const sprintsCfg = loadJsonFile(sprintsPath);
+  const backlog = loadJsonFile(backlogPath);
+  const t = validateSprintTypes(typesCfg);
+  const s = validateSprints(sprintsCfg, typesCfg, backlog);
+  console.log(
+    `[${t.ok && s.ok ? "ok" : "FAIL"}] типы спринтов: ${Object.entries(typesCfg.types || {}).map(([id, x]) => `${id}(${x.allowed_item_types.join("/")})`).join(", ")}; спринтов: ${s.stats.sprints}`,
+  );
+  for (const e of [...t.errors, ...s.errors]) console.log(`[FAIL] ${e}`);
+  return t.ok && s.ok ? 0 : 1;
+}
+
 function cmdBacklogCheck(flags) {
-  const { backlogPath, epicsPath } = backlogFiles(flags);
+  const { backlogPath, epicsPath, crPath } = backlogFiles(flags);
   const backlog = loadJsonFile(backlogPath);
   const epics = loadJsonFile(epicsPath);
+  const crs = loadCrsIfExists(crPath);
   const workplaces = loadJsonFile(workplacesConfigPath(flags));
-  const res = validateBacklog(backlog, epics, workplaces);
+  const res = validateBacklog(backlog, epics, workplaces, crs);
   const st = res.stats;
   console.log(
     `[${res.ok ? "ok" : "FAIL"}] продуктовый бэклог: ${st.items} элементов` +
@@ -342,38 +375,82 @@ function cmdBacklogPlan(flags) {
     console.log("[FAIL] нужен --sprint S-NN");
     return 1;
   }
-  const { backlogPath, epicsPath } = backlogFiles(flags);
+  const { backlogPath, epicsPath, crPath, sprintsPath, typesPath } = backlogFiles(flags);
   const backlog = loadJsonFile(backlogPath);
   const epics = loadJsonFile(epicsPath);
+  const crs = loadCrsIfExists(crPath);
   const workplaces = loadJsonFile(workplacesConfigPath(flags));
-  const chk = validateBacklog(backlog, epics, workplaces);
+  const typesCfg = loadJsonFile(typesPath);
+  const sprintsCfg = loadJsonFile(sprintsPath);
+  const chk = validateBacklog(backlog, epics, workplaces, crs);
   if (!chk.ok) {
     for (const e of chk.errors) console.log(`[FAIL] ${e}`);
     return 1;
   }
-  const capacity = flags.capacity ? Number(flags.capacity) : undefined;
-  const plan = planSprint({ backlog, epics, sprint: String(flags.sprint), capacity, apply: flags.apply === true });
+  const sprintId = String(flags.sprint);
+  let entry = (sprintsCfg.sprints || []).find((s) => s.id === sprintId);
+  const typeId = flags.type || entry?.type;
+  if (!typeId || !typesCfg.types?.[typeId]) {
+    console.log(`[FAIL] нужен --type: ${Object.keys(typesCfg.types || {}).join(" | ")} (или существующий спринт)`);
+    return 1;
+  }
+  const typeDef = typesCfg.types[typeId];
+  const goal = flags.goal || entry?.goal;
+  if (flags.apply === true && !goal) {
+    console.log('[FAIL] для спринта нужна цель: --goal "..."');
+    return 1;
+  }
+  const capacity = flags.capacity ? Number(flags.capacity) : entry?.capacity_h;
+  const plan = planSprint({
+    backlog,
+    epics,
+    sprint: sprintId,
+    capacity,
+    apply: flags.apply === true,
+    allowedTypes: typeDef.allowed_item_types,
+  });
   console.log(
-    `[${flags.apply === true ? "ok" : "dry"}] Sprint Planning ${plan.sprint}: выбрано ${plan.selected.length} из ${backlog.items.length} по порядку product backlog; capacity=${plan.capacity}, истрачено=${plan.used}, остаток=${plan.remaining}`,
+    `[${flags.apply === true ? "ok" : "dry"}] Sprint Planning ${plan.sprint} (${typeId}: ${plan.selected.length} элементов, цель: ${goal || "—"}); capacity=${plan.capacity}, истрачено=${plan.used}, остаток=${plan.remaining}`,
   );
-  for (const s of plan.selected) console.log(`  + ${s.id} (${s.estimate}ч) ${s.title} -> ${s.area}`);
+  for (const s of plan.selected) console.log(`  + ${s.id} [${s.type}] (${s.estimate}ч) ${s.title} -> ${s.area}`);
   for (const [slot, ids] of Object.entries(plan.bySlot)) console.log(`  distribute ${slot}: ${ids.join(", ")}`);
   for (const s of plan.skipped) console.log(`  - ${s.id}: ${s.reason} (${s.estimate}ч)`);
   if (flags.apply === true) {
+    const nextSprints = structuredClone(sprintsCfg);
+    nextSprints.sprints = nextSprints.sprints || [];
+    let sp = nextSprints.sprints.find((s) => s.id === sprintId);
+    if (!sp) {
+      sp = { id: sprintId, status: "planned" };
+      nextSprints.sprints.push(sp);
+    }
+    sp.type = typeId;
+    sp.goal = goal;
+    sp.status = sp.status || "planned";
+    sp.capacity_h = plan.capacity;
+    sp.items = plan.selected.map((s) => s.id);
+    sp.updatedAt = new Date().toISOString();
+    const schk = validateSprints(nextSprints, typesCfg, plan.backlog);
+    if (!schk.ok) {
+      for (const e of schk.errors) console.log(`[FAIL] ${e}`);
+      return 1;
+    }
     writeJson(backlogPath, plan.backlog);
     writeJson(epicsPath, plan.epics);
+    writeJson(sprintsPath, nextSprints);
     const dir = join(ROOT, "state", "planning");
     mkdirSync(dir, { recursive: true });
     writeJson(join(dir, `${plan.sprint}.json`), {
       sprint: plan.sprint,
+      type: typeId,
+      goal,
       capacity: plan.capacity,
       used: plan.used,
-      selected: plan.selected.map((s) => ({ id: s.id, order: s.order, estimate: s.estimate, role: s.role, area: s.area, story: s.story || null, ticket: (s.tickets || [])[0] || null })),
+      selected: plan.selected.map((s) => ({ id: s.id, order: s.order, type: s.type, estimate: s.estimate, role: s.role, area: s.area, story: s.story || null, changeRequest: s.changeRequest || null, ticket: (s.tickets || [])[0] || null })),
       bySlot: plan.bySlot,
       skipped: plan.skipped,
       at: new Date().toISOString(),
     });
-    console.log(`[ok] записано: ${backlogPath}, ${epicsPath}, state/planning/${plan.sprint}.json`);
+    console.log(`[ok] записано: ${backlogPath}, ${epicsPath}, ${sprintsPath}, state/planning/${sprintId}.json`);
   }
   return 0;
 }
@@ -604,6 +681,8 @@ else if (cmd === "criteria:check") code = cmdCriteriaCheck(flags);
 else if (cmd === "backlog:check") code = cmdBacklogCheck(flags);
 else if (cmd === "backlog:list") code = cmdBacklogList(flags);
 else if (cmd === "backlog:plan") code = cmdBacklogPlan(flags);
+else if (cmd === "change-requests:check") code = cmdChangeRequestsCheck(flags);
+else if (cmd === "sprints:check") code = cmdSprintsCheck(flags);
 else if (cmd === "workplaces:list") code = cmdWorkplacesList(flags);
 else if (cmd === "agents:install") code = await cmdAgentsInstall(flags);
 else if (cmd === "hire") code = await cmdHire(flags);
@@ -618,9 +697,11 @@ else if (cmd === "check") {
   const e = cmdEpicsCheck(flags);
   const c = cmdCriteriaCheck(flags);
   const bl = cmdBacklogCheck(flags);
-  code = code || w || b || e || c || bl;
+  const cr = cmdChangeRequestsCheck(flags);
+  const sp = cmdSprintsCheck(flags);
+  code = code || w || b || e || c || bl || cr || sp;
 } else {
-  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | epics:check | backlog:check | backlog:list | backlog:plan | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
+  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | epics:check | backlog:check | backlog:list | backlog:plan | change-requests:check | sprints:check | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
   code = 2;
 }
 if (code !== null && code !== undefined) process.exit(code);

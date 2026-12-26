@@ -1,5 +1,5 @@
 const STATUSES = ["new", "refining", "ready", "in_sprint", "done"];
-const TYPES = ["story", "bug", "task", "spike"];
+export const BACKLOG_TYPES = ["story", "change_request", "bug", "task", "spike", "tech_debt"];
 
 export function scoreItem(item) {
   const p = item.priority;
@@ -20,10 +20,11 @@ export function scoreItem(item) {
   throw new Error(`неизвестный метод приоритета ${p.method}`);
 }
 
-export function validateBacklog(backlog, epicsCfg, workplacesCfg) {
+export function validateBacklog(backlog, epicsCfg, workplacesCfg, changeRequestsCfg = {}) {
   const errors = [];
   const stories = new Map();
   for (const e of epicsCfg.epics || []) for (const s of e.stories || []) stories.set(s.id, { ...s, epicId: e.id });
+  const crs = new Map((changeRequestsCfg.requests || []).map((r) => [r.id, r]));
   const positions = new Set((workplacesCfg.positions || []).map((p) => p.id));
   const slots = new Map();
   for (const p of workplacesCfg.positions || []) for (const s of p.specializations || []) slots.set(`${p.id}-${s}`, p.id);
@@ -33,6 +34,7 @@ export function validateBacklog(backlog, epicsCfg, workplacesCfg) {
   const orders = new Set();
   const storyRefs = new Set();
   const ticketRefs = new Set();
+  const crRefs = new Set();
 
   for (const it of items) {
     const id = it.id || "<без id>";
@@ -42,7 +44,7 @@ export function validateBacklog(backlog, epicsCfg, workplacesCfg) {
     if (!Number.isInteger(it.order) || it.order < 1) errors.push(`${id}: order должен быть целым ≥1`);
     else if (orders.has(it.order)) errors.push(`${id}: дубль order ${it.order}`);
     else orders.add(it.order);
-    if (!TYPES.includes(it.type)) errors.push(`${id}: type ${it.type}`);
+    if (!BACKLOG_TYPES.includes(it.type)) errors.push(`${id}: type ${it.type} (нужно ${BACKLOG_TYPES.join("|")})`);
     if (!it.title) errors.push(`${id}: нет title`);
     if (!STATUSES.includes(it.status)) errors.push(`${id}: status ${it.status}`);
     if (typeof it.estimate !== "number" || !(it.estimate > 0)) errors.push(`${id}: estimate должен быть >0`);
@@ -63,6 +65,14 @@ export function validateBacklog(backlog, epicsCfg, workplacesCfg) {
       }
     }
     if (it.type === "story" && !it.story) errors.push(`${id}: story-элемент обязан ссылаться на story из эпик-матрицы`);
+    if (it.type === "change_request") {
+      if (!it.changeRequest) errors.push(`${id}: change_request обязан ссылаться на CR-NNN из change-requests.json`);
+      else {
+        if (!crs.has(it.changeRequest)) errors.push(`${id}: CR ${it.changeRequest} не найден в change-requests.json`);
+        if (crRefs.has(it.changeRequest)) errors.push(`${id}: CR ${it.changeRequest} уже есть в бэклоге`);
+        crRefs.add(it.changeRequest);
+      }
+    }
     if (it.status === "ready" && it.type === "story") {
       const st = it.story && stories.get(it.story);
       if (!st || !Array.isArray(st.ac) || !st.ac.length) errors.push(`${id}: ready-story без AC в эпик-матрице`);
@@ -104,7 +114,7 @@ export function validateBacklog(backlog, epicsCfg, workplacesCfg) {
   };
 }
 
-export function planSprint({ backlog, epics, sprint, capacity, apply = false }) {
+export function planSprint({ backlog, epics, sprint, capacity, apply = false, allowedTypes = null }) {
   if (!/^S-\d{2,3}$/.test(String(sprint || ""))) throw new Error("нужен sprint вида S-NN");
   const cap = capacity ?? backlog.capacity_per_sprint_h ?? 0;
   if (!(cap > 0)) throw new Error("capacity должна быть >0");
@@ -114,6 +124,10 @@ export function planSprint({ backlog, epics, sprint, capacity, apply = false }) 
   let used = 0;
   for (const it of ordered) {
     if (it.status !== "ready") continue;
+    if (allowedTypes && !allowedTypes.includes(it.type)) {
+      skipped.push({ id: it.id, estimate: it.estimate, reason: `тип ${it.type} не разрешён для этого типа спринта` });
+      continue;
+    }
     if (it.estimate > cap - used) {
       skipped.push({ id: it.id, estimate: it.estimate, reason: "не помещается в ёмкость спринта" });
       continue;

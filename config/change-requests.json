@@ -1,0 +1,4 @@
+{
+  "$comment": "Change Request (CR) — изменение бизнес-логики, контрактов/API, данных или процесса. Поля: id CR-NNN, title, description, kind (business-logic|contract-api|data|process), rationale, impact, status (proposed|approved|rejected|implemented), approvedBy (обязателен для approved/implemented), tickets[] (T-NNNN для implemented). В бэклоге — item type=change_request, changeRequest=CR-NNN.",
+  "requests": []
+}

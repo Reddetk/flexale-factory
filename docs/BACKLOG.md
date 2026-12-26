@@ -37,3 +37,9 @@ node src/cli.mjs backlog:plan --sprint S-114 --capacity 40 --apply  # запис
 ```
 
 `backlog:check` входит в `make check` (offline).
+
+## Типы спринтов и change requests
+
+- Спринт — единица работы с целью (`goal`), типом и ёмкостью: `pbr` — новые user stories и `change_request` (изменение бизнес-логики/контрактов/API/данных); `management-supply` (maintenance/support) — `bug`, `tech_debt`, `task` (закрытие/поиск багов, стабильность). Реестры: `config/sprint-types.json`, `config/sprints.json`, `config/change-requests.json`; подробно — `docs/SPRINTS.md`.
+- `backlog:plan --sprint S-NN --type pbr|management-supply --goal "…" --capacity N --apply` пропускает только типы, разрешённые типу спринта, и пишет спринт в реестр.
+- `change_request` в бэклоге обязан ссылаться на `CR-NNN` из `config/change-requests.json`; `change-requests:check` и `sprints:check` входят в `make check`.

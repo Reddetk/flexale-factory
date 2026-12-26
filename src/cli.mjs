@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
-import { existsSync } from "node:fs";
-import { loadJson, checkModelsConfig, loadLiveCatalog } from "./models.mjs";
+import { existsSync, readFileSync } from "node:fs";
+import { loadJson, checkModelsConfig, loadLiveCatalog, resolveAlias } from "./models.mjs";
 import { loadJsonFile, validateWorkplaces, loadKnownMcp } from "./workplaces.mjs";
+import { installAgentFiles, hireSlot, teachCheck } from "./hire.mjs";
+import { OpenCodeClient, loadGlobalDenyRules } from "./opencode.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -29,11 +31,40 @@ function catalogFromFlags(flags) {
   return loadLiveCatalog();
 }
 
+function opencodeConfigPath(flags) {
+  return resolve(
+    flags["opencode-config"] ||
+      join(process.env.USERPROFILE || process.env.HOME || "", ".config", "opencode", "opencode.json"),
+  );
+}
+
+function loadAll(flags) {
+  const modelsPath = resolve(flags.models || join(ROOT, "config", "models.json"));
+  const workplacesPath = resolve(flags.workplaces || join(ROOT, "config", "workplaces.json"));
+  const factoryPath = resolve(flags.factory || join(ROOT, "config", "factory.json"));
+  const models = loadJson(modelsPath);
+  const workplaces = loadJsonFile(workplacesPath);
+  const factory = loadJsonFile(factoryPath);
+  const workspace = resolve(ROOT, flags.workspace || factory.workspace);
+  const ocPath = opencodeConfigPath(flags);
+  const opencode = JSON.parse(readFileSync(ocPath, "utf8"));
+  const knownMcp = loadKnownMcp(ocPath);
+  return { models, workplaces, factory, workspace, opencode, knownMcp };
+}
+
+function selectSlots(slots, only) {
+  if (!only) return slots;
+  const wanted = String(only).split(",").map((s) => s.trim()).filter(Boolean);
+  return slots.filter((s) => wanted.includes(s.id) || wanted.includes(s.position) || wanted.includes(s.department));
+}
+
 function fmtModel(r) {
   const cost = r.cost ? `${r.cost.input}/${r.cost.output} $/1M` : "локальная/бесплатная";
   const ctx = r.context ? `${Math.round(r.context / 1000)}k ctx` : "ctx ?";
-  return `${r.alias} -> ${r.model} (${r.input.join("+")}${r.tools ? ", tools" : ""}, ${ctx}, ${cost})` +
-    (r.skipped.length ? ` [fallback: ${r.skipped.map((s) => s.id).join(", ")}]` : "");
+  return (
+    `${r.alias} -> ${r.model} (${r.input.join("+")}${r.tools ? ", tools" : ""}, ${ctx}, ${cost})` +
+    (r.skipped.length ? ` [fallback: ${r.skipped.map((s) => s.id).join(", ")}]` : "")
+  );
 }
 
 function cmdModelsCheck(flags) {
@@ -48,13 +79,16 @@ function cmdModelsCheck(flags) {
 function cmdWorkplacesCheck(flags) {
   const cfg = loadJsonFile(resolve(flags.config || join(ROOT, "config", "workplaces.json")));
   const modelsCfg = loadJson(resolve(flags.models || join(ROOT, "config", "models.json")));
-  const ocPath = resolve(flags["opencode-config"] || join(process.env.USERPROFILE || process.env.HOME || "", ".config", "opencode", "opencode.json"));
+  const ocPath = opencodeConfigPath(flags);
   const knownMcp = existsSync(ocPath) ? loadKnownMcp(ocPath) : null;
   if (!knownMcp) console.log(`[warn] не прочитан конфиг OpenCode ${ocPath}; MCP не проверялись`);
   const res = validateWorkplaces(cfg, { aliases: Object.keys(modelsCfg.aliases || {}), knownMcp });
   const byDept = {};
   for (const s of res.slots) byDept[s.department] = (byDept[s.department] || 0) + 1;
-  console.log(`[${res.ok ? "ok" : "FAIL"}] штат: ${cfg.positions.length} позиций, ${res.slots.length} слотов; по отделам: ${Object.entries(byDept).map(([d, n]) => `${d}=${n}`).join(", ")}`);
+  console.log(
+    `[${res.ok ? "ok" : "FAIL"}] штат: ${cfg.positions.length} позиций, ${res.slots.length} слотов; по отделам: ` +
+      `${Object.entries(byDept).map(([d, n]) => `${d}=${n}`).join(", ")}`,
+  );
   if (knownMcp) console.log(`[ok] известные MCP: ${knownMcp.join(", ")}`);
   for (const e of res.errors) console.log(`[FAIL] ${e}`);
   return res.ok ? 0 : 1;
@@ -69,18 +103,136 @@ function cmdWorkplacesList(flags) {
   return res.ok ? 0 : 1;
 }
 
+async function cmdAgentsInstall(flags) {
+  const { factory, workspace } = loadAll(flags);
+  const res = installAgentFiles(ROOT, workspace, factory.agentFiles || []);
+  for (const r of res) console.log(`[${r.changed ? "updated" : "same"}] ${r.target}`);
+  console.log(`\nАгенты установлены в ${workspace}/.opencode/agents.`);
+  return 0;
+}
+
+function resolveModelsFor(flags, models, slots, catalog) {
+  const byAlias = {};
+  const errors = [];
+  for (const alias of new Set(slots.map((s) => s.model))) {
+    try {
+      byAlias[alias] = resolveAlias(catalog, models, alias);
+    } catch (e) {
+      errors.push(e.message);
+    }
+  }
+  return { byAlias, errors };
+}
+
+async function cmdHire(flags) {
+  const { models, workplaces, factory, workspace, opencode, knownMcp } = loadAll(flags);
+  const v = validateWorkplaces(workplaces, { aliases: Object.keys(models.aliases || {}), knownMcp });
+  if (!v.ok) {
+    for (const e of v.errors) console.log(`[FAIL] ${e}`);
+    return 1;
+  }
+  const slots = selectSlots(v.slots, flags.only);
+  if (!slots.length) {
+    console.log("[FAIL] не выбрано ни одного слота (--only)");
+    return 1;
+  }
+  const catalog = catalogFromFlags(flags);
+  const { byAlias, errors } = resolveModelsFor(flags, models, slots, catalog);
+  if (errors.length) {
+    for (const e of errors) console.log(`[FAIL] ${e}`);
+    return 1;
+  }
+  const apply = flags.apply === true;
+  if (!apply) console.log("[dry-run] ничего не создаётся; добавь --apply, чтобы нанять слоты\n");
+
+  let client = null;
+  if (apply) {
+    for (const r of installAgentFiles(ROOT, workspace, factory.agentFiles || [])) {
+      console.log(`[${r.changed ? "updated" : "same"}] ${r.target}`);
+    }
+    client = new OpenCodeClient();
+    const agents = await client.listAgents(workspace);
+    const have = new Set(agents.map((a) => a.id ?? a.name));
+    const missing = [factory.agents.worker, factory.agents.verifier].filter((id) => !have.has(id));
+    if (missing.length) {
+      console.log(`[FAIL] OpenCode не видит агентов: ${missing.join(", ")} (проверь ${workspace}/.opencode/agents)`);
+      return 1;
+    }
+  }
+
+  const globalDenyRules = loadGlobalDenyRules(opencode);
+  let failed = 0;
+  for (const slot of slots) {
+    try {
+      const r = await hireSlot({
+        slot,
+        resolved: byAlias[slot.model],
+        workspace,
+        root: ROOT,
+        client,
+        config: factory,
+        knownMcp,
+        globalDenyRules,
+        apply,
+      });
+      if (r.action === "keep") console.log(`[keep] ${slot.id} -> ${r.sessionID}`);
+      else if (r.action === "hired")
+        console.log(`[hired] ${slot.id} -> ${r.sessionID} (${r.status === "teach" ? "Teach запущен" : "active: Teach не требуется"})`);
+      else
+        console.log(
+          `[dry] create ${slot.id} | agent=${r.agent} | model=${r.model} | title=${r.title} | instructions=${r.instructions} | rules=${r.permissions}`,
+        );
+    } catch (e) {
+      failed++;
+      console.log(`[FAIL] ${slot.id}: ${e.message}`);
+    }
+  }
+  return failed ? 1 : 0;
+}
+
+async function cmdTeachCheck(flags) {
+  const { workplaces, factory, workspace, knownMcp, models } = loadAll(flags);
+  const v = validateWorkplaces(workplaces, { aliases: Object.keys(models.aliases || {}), knownMcp });
+  if (!v.ok) {
+    for (const e of v.errors) console.log(`[FAIL] ${e}`);
+    return 1;
+  }
+  const slots = selectSlots(v.slots, flags.only);
+  const apply = flags.apply === true;
+  let bad = 0;
+  for (const slot of slots) {
+    const r = teachCheck({
+      slot,
+      workspace,
+      root: ROOT,
+      config: factory,
+      apply,
+      minBytes: factory.teach?.minSkillBytes ?? 200,
+    });
+    if (r.ok) console.log(`[ok] ${slot.id}: ${r.reason}`);
+    else {
+      bad++;
+      console.log(`[wait] ${slot.id}: ${r.reason}`);
+    }
+  }
+  return bad ? 1 : 0;
+}
+
 const { positional, flags } = parseArgs(process.argv.slice(2));
 const cmd = positional[0] || "check";
 let code = 0;
 if (cmd === "models:check") code = cmdModelsCheck(flags);
 else if (cmd === "workplaces:check") code = cmdWorkplacesCheck(flags);
 else if (cmd === "workplaces:list") code = cmdWorkplacesList(flags);
+else if (cmd === "agents:install") code = await cmdAgentsInstall(flags);
+else if (cmd === "hire") code = await cmdHire(flags);
+else if (cmd === "teach:check") code = await cmdTeachCheck(flags);
 else if (cmd === "check") {
   code = cmdModelsCheck(flags);
   const w = cmdWorkplacesCheck(flags);
   code = code || w;
 } else {
-  console.error("Команды: check | models:check | workplaces:check | workplaces:list");
+  console.error("Команды: check | models:check | workplaces:check | workplaces:list | agents:install | hire | teach:check");
   code = 2;
 }
 process.exit(code);

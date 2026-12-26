@@ -1,0 +1,17 @@
+{
+  "$comment": "Конфиг рантайма фабрики. workspace — проект, над которым работают агенты (относительно корня flexale-factory); stateDir — рантайм-состояние (gitignored).",
+  "workspace": "../Diplom",
+  "stateDir": "state",
+  "agents": {
+    "worker": "factory-worker",
+    "verifier": "factory-verifier"
+  },
+  "agentFiles": [
+    { "source": "templates/agents/factory-worker.md", "target": ".opencode/agents/factory-worker.md" },
+    { "source": "templates/agents/factory-verifier.md", "target": ".opencode/agents/factory-verifier.md" }
+  ],
+  "teach": {
+    "enabled": true,
+    "minSkillBytes": 200
+  }
+}

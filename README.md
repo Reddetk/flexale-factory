@@ -8,7 +8,10 @@
 - `config/workplaces.json` — **штатное расписание и рабочие места**: отделы, позиции, специализации, фрейм, алиас модели, MCP, shell, скилы, обязательный Teach. `tools_denied: true` — слепой проверяющий без MCP/shell. `conveyors` — порядок дизайн-конвейера.
 - `src/models.mjs` — парсер алиасов и резолвер.
 - `src/workplaces.mjs` — разворот позиции в слоты (`<позиция>-<специализация>`) и валидация: нельзя оставить слот без MCP/shell (кроме `tools_denied`), пустого skills, без Teach или с MCP, которого нет в OpenCode.
-- `src/cli.mjs` — команды проверки.
+- `src/cli.mjs` — команды проверки и найма.
+  - `agents:install` — положить агентов `factory-worker`/`factory-verifier` в `<workspace>/.opencode/agents/`.
+  - `hire [--apply] [--only ...]` — dry-run/создание постоянных сессий, инструкции, permissions, Teach-промпт; состояние в `state/workplaces/<slot>.json`.
+  - `teach:check [--apply]` — принимает Sprint Teach только после `SKILL.md ≥ 200 B`, переводит слот в `active`.
 
 ## Команды
 
@@ -17,8 +20,13 @@ npm run check             # фасад по живому каталогу + шт
 npm run check:models      # только модели
 npm run check:workplaces  # только рабочие места
 node src/cli.mjs workplaces:list
+node src/cli.mjs hire --only business-analyst       # dry-run
+node src/cli.mjs hire --apply --only business-analyst
+node src/cli.mjs teach:check --apply
 npm test                  # unit-тесты
 ```
+
+План и таблица защиты от прошлых ошибок — `docs/PLAN.md`.
 
 ## Схема (следующие слои)
 

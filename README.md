@@ -23,8 +23,13 @@ node src/cli.mjs workplaces:list
 node src/cli.mjs hire --only business-analyst       # dry-run
 node src/cli.mjs hire --apply --only business-analyst
 node src/cli.mjs teach:check --apply
+node src/cli.mjs ingest                               # перенести тикеты из inbox/ в team/tickets
+node src/cli.mjs dispatch --ticket T-0230 --phase plan|execute|accept|close
+node src/cli.mjs serve                                # HTTP :4310 + inbox + тик каждые 2 с
 npm test                  # unit-тесты
 ```
+
+Триггеры: человек/Plane двигает карточку (`To Do → In Progress → In Review → To Test → Done`) → состояние тикета (`state`) в `team/tickets` или вебхук `/hooks/plane` → диспетчер запускает фазу (`plan → execute → accept → close`). Агенты и диспетчер `state` не меняют; диспетчер только пишет артефакты/вердикты и `state/runs/<ticket>.json`.
 
 План и таблица защиты от прошлых ошибок — `docs/PLAN.md`.
 

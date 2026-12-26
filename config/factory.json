@@ -13,5 +13,20 @@
   "teach": {
     "enabled": true,
     "minSkillBytes": 200
-  }
+  },
+  "inboxDir": "inbox",
+  "stateToPhase": {
+    "In Progress": "plan",
+    "In Review": "execute",
+    "To Test": "accept",
+    "Done": "close"
+  },
+  "verifiers": {
+    "plan": "verifier-plan-critic",
+    "decompose": "verifier-decompose-critic",
+    "step": "verifier-step-critic"
+  },
+  "qaSlot": "qa-manual-explorer-1",
+  "planeWebhookPath": "/hooks/plane",
+  "planeWebhookSecret": ""
 }

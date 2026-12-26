@@ -5,20 +5,18 @@
 ## 1. Что уже сделано
 
 - P0: репозиторий `Reddetk/flexale-factory`; фасад моделей `config/models.json` + резолвер по живому каталогу; штат `config/workplaces.json` (13 позиций, 31 слот, конвейер дизайна); валидация рабочих мест; 9 unit-тестов.
-- P1 (код готов, live-smoke проверен): `agents:install`, `hire` (постоянные сессии, инструкции `factory.role/frame/model-alias/teach-sources`, permissions из `mcp`/`shell`, метаданные слота, Teach-промпт), `teach:check` (слот становится `active` только после `SKILL.md ≥ 200 B`), 5 unit-тестов. Живой smoke: `verifier-plan-critic` нанят (`ses_d4c30ab27ffe07O0OrMMPh8KdZ`) — агент `factory-verifier`, модель `opencode-go/iceman-contributor-free`, локация `Diplom`, 21 permission-правило, 4 инструкции; статус `active` (слепому слоту Teach не нужен).
+- P1 (live-проверен): `agents:install`, `hire`, `teach:check`, permissions, инструкции, постоянные сессии. Наняты и прошли Teach: `backend-dev-auth` (5.9 КБ скил), `backend-dev-ai` (6.9 КБ скил), `verifier-plan-critic` / `verifier-decompose-critic` / `verifier-step-critic` (tools_denied → active), `qa-manual-explorer-1` (Teach запущен). Skills легли в `Diplom/.opencode/skills/backend-dev-*`.
+- P2 (код + live-часть): `src/dispatch.mjs` + `src/runner.mjs`: диспетчер фаз `plan → execute → accept → close` по состоянию тикета/доски; промпты воркеру и слепым верификаторам; диспетчер сам дописывает JSON-вердикты в план; `protocol_gate.py` решает, идти ли дальше; `state` и доска агентом не меняются. HTTP: `/health`, `/dispatch`, `/hooks/plane` (HMAC-подпись); inbox-инжест `inbox/T-NNNN.md`; фоновый тик каждые 2 с. Live: T-0230 прошёл фазы `plan` (DOR/PLAN/DECOMPOSE) и `execute` (шаги 1–3) с реальными сессиями и гейтом; `accept` ждёт Teach QA-слота.
+- P2b (unit): 19 тестов (`npm test`), включая полный mocked-прогон plan→execute→accept с проверкой, что dispatcher не меняет `state` тикета.
 
 ## 2. План дальше
 
-1. **Живой найм пилота.** `hire --apply --only <2–3 слота>` (например, `business-analyst-bpmn-processes`, `verifier-plan-critic`, `qa-manual-explorer-1`), проверить, что сессии видны в OpenCode, инструкции и permissions применились, Teach-промпт дошёл; затем `teach:check --apply`. После успеха — остальной штат.
-2. **Диспетчер этапов S0–S6** (`src/dispatch.mjs` + `src/runner.mjs`, локальный HTTP-сервер):
-   - вход: inbox тикетов и вебхук доски; тикет попадает в очередь → диспетчер будит сессию слота по `owner`/`area`;
-   - проверка гейта `protocol_gate.py` после каждого возврата агента; переход состояния меняет только диспетчер;
-   - вердикты проверяющих пишет диспетчер, а не агент; `step-N` — по каждому шагу;
-   - блокировка после 2 `fail`; дедуп по `delivery_id`; журнал `state/runs/<ticket>.json`.
-3. **Plane (self-hosted).** Поднять Docker-инстанс, создать workspace/project/состояния (`To Do`, `In Progress`, `In Review`, `To Test`, `Done`, `Blocked`), подключить вебхук/хуки на переходы. Основной триггер — перемещение карточки человеком; агенты в Plane статусы не меняют. Проверить на инстансе доступность workflow hooks (документация требует plan features; иначе — `post` webhook или поллинг API 2–3 с). Учесть ограничение «только публичный URL»: проверить self-hosted, иначе туннель.
-4. **Vision-этап и DoD-агент.** Рендер BPMN/state в PNG → `llm:free:cv` (локальный `basalt/qwen4`) → JSON-вердикт; живой DoD-агент пересматривает критерии по метрикам и глоссарию.
-5. **Sprint Teach / Planning / Review** как тикеты-церемонии через тот же диспетчер: Teach после найма и по расписанию; Planning из эпик-матрицы; Review с узкими местами (blocked, cycle time, verifier fail, rework).
-6. **Приёмка:** один тестовый тикет проходит весь путь S0–S6, второй тикет переиспользует ту же сессию слота (история копится), повторный `hire` не создаёт дублей.
+1. **Живой найм штата.** `qa-manual-explorer-1` после Teach → `active`; затем остальные слоты по отделам (`hire --apply`), Teach-гейт для каждого.
+2. **Завершить прогон T-0230.** `dispatch --ticket T-0230 --phase accept` (QA заполняет evidence/reviewed_by, гейт `done`), затем `--phase close`. Проверить, что `state` тикета не менялся диспетчером; сменить состояние на доске = человек/Plane.
+3. **Plane (self-hosted).** Поднять Docker-инстанс, проект/состояния, вебхук перехода на `/hooks/plane`. Основной триггер — перемещение карточки человеком; агенты в Plane статусы не меняют. Проверить на инстансе workflow hooks (план features) или fallback: workspace webhook / поллинг API. Учесть публичный URL (localhost / туннель).
+4. **Vision-этап и DoD-агент.** Рендер BPMN/state в PNG → `llm:free:cv` (локальный `basalt/qwen4`); живой DoD-агент пересматривает критерии по метрикам и глоссарию.
+5. **Sprint Teach / Planning / Review** как тикеты-церемонии через тот же диспетчер: Teach по расписанию; Planning из эпик-матрицы; Review с узкими местами (blocked, cycle time, verifier fail, rework).
+6. **Приёмка:** `serve` (HTTP + inbox) на тестовом тикете; второй тикет переиспользует ту же сессию слота (история копится), повторный `hire` не создаёт дублей.
 
 ## 3. Ошибки прошлого и механическая защита
 

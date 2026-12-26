@@ -1,0 +1,250 @@
+import { createHmac } from "node:crypto";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  Dispatcher,
+  parseFrontMatter,
+  setFrontMatterField,
+  extractJsonObject,
+  appendVerdict,
+  phaseForState,
+  runGateCmd,
+} from "../src/dispatch.mjs";
+import { ingestInbox, planeEventToDispatch, verifyPlaneSignature } from "../src/runner.mjs";
+
+test("front matter helpers and JSON extraction", () => {
+  const t = "---\nticket: T-0001\nstate: To Do\nvisibility: [dev, qa]\n---\nbody\n";
+  assert.equal(parseFrontMatter(t).fields.state, "To Do");
+  const u = setFrontMatterField(t, "dispatch", "auto");
+  assert.equal(parseFrontMatter(u).fields.dispatch, "auto");
+  assert.equal(setFrontMatterField(u, "state", "Done").includes("state: Done"), true);
+  assert.deepEqual(extractJsonObject('текст\n```json\n{"stage":"plan","verdict":"pass"}\n```'), {
+    stage: "plan",
+    verdict: "pass",
+  });
+  assert.equal(extractJsonObject("без json"), null);
+  const p = appendVerdict("# plan\n", { stage: "plan", verdict: "pass", verifier_model: "m" });
+  assert.match(p, /```json/);
+  assert.equal(phaseForState("In Review"), "execute");
+  assert.equal(phaseForState("To Do"), null);
+});
+
+function makeFixture() {
+  const dir = mkdtempSync(join(tmpdir(), "factory-dispatch-"));
+  mkdirSync(join(dir, "team", "tickets"), { recursive: true });
+  mkdirSync(join(dir, "team", "plans"), { recursive: true });
+  mkdirSync(join(dir, "state", "workplaces"), { recursive: true });
+  const ticketText = [
+    "---",
+    "ticket: T-9001",
+    "type: task",
+    "title: Тест",
+    "state: In Progress",
+    "producer: po",
+    "consumer: dev",
+    "owner: developer",
+    "area: dev-auth",
+    "dispatch: auto",
+    "priority: P2",
+    "created: 2026-12-26",
+    "due: 2026-12-27",
+    "visibility: [po, dev, qa, auditor]",
+    "---",
+    "## Что",
+    "Тест.",
+    "## Доказательства",
+    "| Команда | Результат | Дата |",
+    "|---|---|---|",
+    "",
+  ].join("\n");
+  writeFileSync(join(dir, "team", "tickets", "T-9001.md"), ticketText, "utf8");
+  const slotsState = {
+    "dev-auth": { slot: "dev-auth", status: "active", sessionID: "ses_w", model: "opencode-go/deepseek-v4.1-flash" },
+    "verifier-plan-critic": { slot: "verifier-plan-critic", status: "active", sessionID: "ses_vp", model: "opencode-go/iceman-contributor-free" },
+    "verifier-decompose-critic": { slot: "verifier-decompose-critic", status: "active", sessionID: "ses_vd", model: "opencode-go/iceman-contributor-free" },
+    "verifier-step-critic": { slot: "verifier-step-critic", status: "active", sessionID: "ses_vs", model: "opencode-go/iceman-contributor-free" },
+    "qa-manual-explorer-1": { slot: "qa-manual-explorer-1", status: "active", sessionID: "ses_qa", model: "opencode-go/deepseek-v4.1-flash" },
+  };
+  for (const [id, st] of Object.entries(slotsState)) {
+    writeFileSync(join(dir, "state", "workplaces", `${id}.json`), JSON.stringify(st), "utf8");
+  }
+  const slots = [{ id: "dev-auth", position: "backend-dev", specialization: "auth", frame: "team/frames/dev.md" }];
+  const factory = {
+    stateDir: "state",
+    verifiers: { plan: "verifier-plan-critic", decompose: "verifier-decompose-critic", step: "verifier-step-critic" },
+    qaSlot: "qa-manual-explorer-1",
+    stateToPhase: { "In Progress": "plan", "In Review": "execute", "To Test": "accept", Done: "close" },
+  };
+  return { dir, ticketText, slots, factory };
+}
+
+class FakeClient {
+  constructor(handler) {
+    this.handler = handler;
+    this.replies = new Map();
+  }
+  async prompt(id, text) {
+    this.replies.set(id, this.handler(id, text));
+  }
+  async waitSession() {}
+  async messages(id) {
+    const text = this.replies.get(id) || "";
+    return [{ type: "assistant", time: { created: Date.now() + 10000 }, content: [{ type: "text", text }] }];
+  }
+}
+
+function fakeGate(workspace, ticketRel, stage) {
+  const tpath = join(workspace, ticketRel);
+  const t = readFileSync(tpath, "utf8");
+  const tfm = parseFrontMatter(t).fields;
+  const ppath = tfm.plan_ref ? join(workspace, tfm.plan_ref) : null;
+  const plan = ppath && existsSync(ppath) ? readFileSync(ppath, "utf8") : "";
+  const hasV = (st, pass = true) =>
+    [...plan.matchAll(/```json\s*(\{[\s\S]*?\})\s*```/g)].some((m) => {
+      const j = JSON.parse(m[1]);
+      return j.stage === st && j.verdict === (pass ? "pass" : "fail");
+    });
+  const ok = (cond) => ({ ok: cond, output: cond ? "" : `fake gate ${stage} failed` });
+  if (stage === "dor") return ok(!!tfm.plan_ref && plan.includes("### 2.1") && plan.includes("## 6. Handoff"));
+  if (stage === "plan") return ok(hasV("plan"));
+  if (stage === "decompose") return ok(hasV("decompose"));
+  if (stage === "steps") return ok(hasV("step-1") && plan.includes("### Шаг 1"));
+  if (stage === "done") return ok(!!tfm.reviewed_by && !!tfm.verifier && /\|.*\|.*\|/.test(t.split("## Доказательства")[1] || ""));
+  return ok(false);
+}
+
+test("dispatcher runs plan -> execute -> accept; state is never modified by dispatcher", async () => {
+  const fx = makeFixture();
+  try {
+    const verifierModels = { ses_vp: "opencode-go/iceman-contributor-free", ses_vd: "opencode-go/iceman-contributor-free", ses_vs: "opencode-go/iceman-contributor-free" };
+    const client = new FakeClient((id, text) => {
+      if (id === "ses_w" && text.includes('"stage":"plan"')) {
+        const rel = /Создай план (team\/plans\/P-\d+\.md)/.exec(text)[1];
+        const planId = /P-\d+\.md/.exec(rel)[0].replace(".md", "");
+        writeFileSync(
+          join(fx.dir, rel),
+          [
+            "---",
+            `plan: ${planId}`,
+            "ticket: T-9001",
+            "role: backend-dev",
+            "skill: нет (тест)",
+            "author_model: opencode-go/deepseek-v4.1-flash",
+            "---",
+            "# план",
+            "## 1. Situation",
+            "Дано.",
+            "## 2. Plan",
+            "| # | Task | Action | Result | Est |",
+            "|---|---|---|---|---|",
+            "| 1 | шаг | сделать | ок | 1 ч |",
+            "### 2.1. Декомпозиция",
+            "| # | Подзадача | DoD-критерий | Проверка (команда) |",
+            "|---|---|---|---|",
+            "| 1.1 | тест | exit 0 | `echo ok` |",
+            "## 6. Handoff",
+            "ok",
+          ].join("\n"),
+          "utf8",
+        );
+        const tp = join(fx.dir, "team", "tickets", "T-9001.md");
+        writeFileSync(tp, setFrontMatterField(readFileSync(tp, "utf8"), "plan_ref", `"${rel}"`), "utf8");
+        return "Handoff: план готов";
+      }
+      if (id === "ses_w" && text.includes('"stage":"step-1"')) {
+        const tp = join(fx.dir, "team", "tickets", "T-9001.md");
+        const rel = parseFrontMatter(readFileSync(tp, "utf8")).fields.plan_ref;
+        const pp = join(fx.dir, rel);
+        writeFileSync(pp, readFileSync(pp, "utf8") + "\n### Шаг 1\n- **S:** было\n- **T:** шаг 1\n- **A:** команда `echo ok`\n- **R:** ok\n", "utf8");
+        return "Handoff: шаг 1 выполнен";
+      }
+      if (verifierModels[id]) {
+        const stage = /"stage":"(plan|decompose|step-1)"/.exec(text)[1];
+        return "```json\n" + JSON.stringify({ stage, verdict: "pass", verifier_model: verifierModels[id], reasons: [], missing: [] }) + "\n```";
+      }
+      if (id === "ses_qa") {
+        const tp = join(fx.dir, "team", "tickets", "T-9001.md");
+        let text2 = readFileSync(tp, "utf8");
+        text2 = setFrontMatterField(text2, "reviewed_by", "qa-manual-explorer-1");
+        text2 = setFrontMatterField(text2, "verifier", '"pass (DoD)"');
+        text2 = text2.replace("|---|---|---|", "|---|---|---|\n| `echo ok` | ok | 2026-12-26 |");
+        writeFileSync(tp, text2, "utf8");
+        return "Handoff: DoD проверен";
+      }
+      throw new Error("неожиданный prompt " + id + " " + text.slice(0, 120));
+    });
+    const d = new Dispatcher({
+      root: fx.dir,
+      workspace: fx.dir,
+      slots: fx.slots,
+      factory: fx.factory,
+      client,
+      gate: fakeGate,
+    });
+    const r1 = await d.runPhase("T-9001", "plan");
+    assert.equal(r1.ok, true);
+    const r2 = await d.runPhase("T-9001", "execute");
+    assert.equal(r2.ok, true);
+    const r3 = await d.runPhase("T-9001", "accept");
+    assert.equal(r3.ok, true);
+    assert.equal(parseFrontMatter(readFileSync(join(fx.dir, "team", "tickets", "T-9001.md"), "utf8")).fields.state, "In Progress");
+    const run = d.readRun("T-9001");
+    assert.equal(run.phases.plan.status, "done");
+    assert.equal(run.phases.execute.status, "done");
+    assert.equal(run.phases.accept.status, "done");
+  } finally {
+    rmSync(fx.dir, { recursive: true, force: true });
+  }
+});
+
+test("worker slot resolution: requires area for multi-slot position", () => {
+  const fx = makeFixture();
+  try {
+    const d = new Dispatcher({
+      root: fx.dir,
+      workspace: fx.dir,
+      slots: [
+        { id: "backend-dev-auth", position: "backend-dev" },
+        { id: "backend-dev-ai", position: "backend-dev" },
+        { id: "verifier-plan-critic", position: "verifier" },
+      ],
+      factory: fx.factory,
+      client: {},
+    });
+    assert.throws(() => d.resolveWorkerSlot({ owner: "backend-dev" }), /не выбран слот/);
+    assert.equal(d.resolveWorkerSlot({ owner: "backend-dev", area: "backend-dev-ai" }).id, "backend-dev-ai");
+    assert.equal(d.resolveWorkerSlot({ owner: "verifier-plan-critic" }).id, "verifier-plan-critic");
+  } finally {
+    rmSync(fx.dir, { recursive: true, force: true });
+  }
+});
+
+test("inbox ingestion moves ticket and stamps dispatch: auto", () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-inbox-"));
+  try {
+    mkdirSync(join(dir, "inbox"), { recursive: true });
+    mkdirSync(join(dir, "team", "tickets"), { recursive: true });
+    writeFileSync(join(dir, "inbox", "T-9002.md"), "---\nticket: T-9002\nstate: In Progress\n---\nтело\n", "utf8");
+    const moved = ingestInbox({ root: dir, workspace: dir, factory: { inboxDir: "inbox" } });
+    assert.equal(moved.length, 1);
+    const dst = readFileSync(join(dir, "team", "tickets", "T-9002.md"), "utf8");
+    assert.match(dst, /dispatch: auto/);
+    assert.equal(existsSync(join(dir, "inbox", "T-9002.md")), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("plane event maps ticket and phase; signature verify works", () => {
+  const payload = { data: { name: "T-0123: fix", state: "In Progress" } };
+  assert.deepEqual(planeEventToDispatch(payload, { stateToPhase: { "In Progress": "plan" } }), { ticket: "T-0123", phase: "plan" });
+  assert.equal(planeEventToDispatch({ data: {} }, {}), null);
+  const raw = '{"a":"T-0123"}';
+  const secret = "s3";
+  const sig = createHmac("sha256", secret).update(raw).digest("hex");
+  assert.equal(verifyPlaneSignature(raw, sig, secret), true);
+  assert.equal(verifyPlaneSignature(raw, "deadbeef", secret), false);
+});

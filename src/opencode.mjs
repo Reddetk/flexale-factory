@@ -88,6 +88,20 @@ export class OpenCodeClient {
   async putInstruction(sessionID, key, value) {
     return this.request("PUT", `/api/experimental/session/${sessionID}/instructions/entries/${encodeURIComponent(key)}`, { value });
   }
+
+  async waitSession(sessionID) {
+    return this.request("POST", `/api/experimental/session/${sessionID}/wait`, {});
+  }
+
+  async messages(sessionID) {
+    const j = await this.request("GET", `/api/session/${sessionID}/message?order=desc&limit=10`);
+    return j?.data || [];
+  }
+
+  async activeSessions() {
+    const j = await this.request("GET", "/api/session/active");
+    return j?.data || {};
+  }
 }
 
 export function loadGlobalDenyRules(opencodeConfig) {

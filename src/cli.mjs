@@ -6,6 +6,8 @@ import { loadJson, checkModelsConfig, loadLiveCatalog, resolveAlias } from "./mo
 import { loadJsonFile, validateWorkplaces, loadKnownMcp } from "./workplaces.mjs";
 import { installAgentFiles, hireSlot, teachCheck } from "./hire.mjs";
 import { OpenCodeClient, loadGlobalDenyRules } from "./opencode.mjs";
+import { Dispatcher, phaseForState, parseFrontMatter } from "./dispatch.mjs";
+import { ingestInbox, tickOnce, startServer } from "./runner.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -218,6 +220,76 @@ async function cmdTeachCheck(flags) {
   return bad ? 1 : 0;
 }
 
+export function buildDispatcherContext(flags) {
+  const { models, workplaces, factory, workspace, knownMcp } = loadAll(flags);
+  const v = validateWorkplaces(workplaces, { aliases: Object.keys(models.aliases || {}), knownMcp });
+  if (!v.ok) throw new Error("штат невалиден: " + v.errors.join("; "));
+  const client = new OpenCodeClient();
+  const dispatcher = new Dispatcher({
+    root: ROOT,
+    workspace,
+    slots: v.slots,
+    factory,
+    client,
+    log: (m) => console.log(m),
+  });
+  return { factory, workspace, slots: v.slots, client, dispatcher };
+}
+
+async function cmdDispatch(flags) {
+  if (!flags.ticket) {
+    console.log("[FAIL] нужен --ticket T-NNNN");
+    return 1;
+  }
+  const ticket = String(flags.ticket).toUpperCase();
+  const { factory, workspace, dispatcher } = buildDispatcherContext(flags);
+  let phase = flags.phase;
+  if (!phase) {
+    const tf = join(workspace, "team", "tickets", `${ticket}.md`);
+    if (!existsSync(tf)) {
+      console.log(`[FAIL] нет тикета team/tickets/${ticket}.md`);
+      return 1;
+    }
+    phase = phaseForState(parseFrontMatter(readFileSync(tf, "utf8")).fields.state, factory.stateToPhase || {});
+  }
+  if (!phase) {
+    console.log(`[FAIL] состояние тикета не триггерит агента (нужен --phase plan|execute|accept|close)`);
+    return 1;
+  }
+  try {
+    const r = await dispatcher.runPhase(ticket, phase);
+    console.log(`[ok] ${ticket} phase=${phase}`);
+    return r.ok ? 0 : 1;
+  } catch (e) {
+    console.log(`[FAIL] ${ticket} phase=${phase}: ${e.message}`);
+    return 1;
+  }
+}
+
+async function cmdIngest(flags) {
+  const { factory, workspace } = loadAll(flags);
+  const moved = ingestInbox({ root: ROOT, workspace, factory, log: (m) => console.log(m) });
+  console.log(`перенесено тикетов: ${moved.length}`);
+  return 0;
+}
+
+async function cmdServe(flags) {
+  const { factory, workspace, dispatcher } = buildDispatcherContext(flags);
+  const log = (m) => console.log(m);
+  if (flags.once) {
+    const res = await tickOnce({ dispatcher, workspace, factory, log });
+    console.log(`tick: обработано ${res.length}`);
+    return 0;
+  }
+  const port = Number(flags.port || 4310);
+  const host = String(flags.host || "127.0.0.1");
+  const server = startServer({ dispatcher, factory, workspace, port, host, log });
+  await new Promise((resolveListen) => server.on("listening", resolveListen));
+  console.log(`[serve] http://${host}:${port} (health, /dispatch, ${factory.planeWebhookPath || "/hooks/plane"}); inbox: ${factory.inboxDir || "inbox"}; Ctrl+C — стоп`);
+  await new Promise((resolveClose) => server.on("close", resolveClose));
+  return null;
+}
+
 const { positional, flags } = parseArgs(process.argv.slice(2));
 const cmd = positional[0] || "check";
 let code = 0;
@@ -227,12 +299,15 @@ else if (cmd === "workplaces:list") code = cmdWorkplacesList(flags);
 else if (cmd === "agents:install") code = await cmdAgentsInstall(flags);
 else if (cmd === "hire") code = await cmdHire(flags);
 else if (cmd === "teach:check") code = await cmdTeachCheck(flags);
+else if (cmd === "ingest") code = await cmdIngest(flags);
+else if (cmd === "dispatch") code = await cmdDispatch(flags);
+else if (cmd === "serve") code = await cmdServe(flags);
 else if (cmd === "check") {
   code = cmdModelsCheck(flags);
   const w = cmdWorkplacesCheck(flags);
   code = code || w;
 } else {
-  console.error("Команды: check | models:check | workplaces:check | workplaces:list | agents:install | hire | teach:check");
+  console.error("Команды: check | models:check | workplaces:check | workplaces:list | agents:install | hire | teach:check | ingest | dispatch | serve");
   code = 2;
 }
-process.exit(code);
+if (code !== null && code !== undefined) process.exit(code);

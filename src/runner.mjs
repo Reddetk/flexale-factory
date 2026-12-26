@@ -3,7 +3,30 @@ import { createServer } from "node:http";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseFrontMatter, phaseForState, setFrontMatterField } from "./dispatch.mjs";
+import { teachCheck, readWorkplaceState } from "./hire.mjs";
 import { verifyGitlabToken, parseGitlabMrEvent, mrEventTransition, colleagueSlots, reviewPrompt } from "./gitlab.mjs";
+
+// Авто-завершение Teach: как только слот написал SKILL.md >= minBytes, слот становится active (без ручного --apply).
+export function autoFinishTeach({ dispatcher, factory, apply = true, log = () => {} }) {
+  const finished = [];
+  for (const slot of dispatcher.slots || []) {
+    const st = readWorkplaceState(resolve(dispatcher.root, factory.stateDir || "state"), slot.id);
+    if (!st || st.status !== "teach") continue;
+    const r = teachCheck({
+      slot,
+      workspace: dispatcher.workspace,
+      root: dispatcher.root,
+      config: factory,
+      apply,
+      minBytes: factory.teach?.minSkillBytes ?? 200,
+    });
+    if (r.ok && apply) {
+      finished.push(slot.id);
+      if (/-> active/.test(r.reason)) log(`[teach] ${slot.id}: ${r.reason}`);
+    }
+  }
+  return finished;
+}
 
 const TICKET_RE = /T-\d{4}/;
 
@@ -37,6 +60,7 @@ export function ingestInbox({ root, workspace, factory, log = () => {} }) {
 }
 
 export async function tickOnce({ dispatcher, workspace, factory, ingest = true, busy = new Set(), log = () => {} }) {
+  autoFinishTeach({ dispatcher, factory, log });
   if (ingest) ingestInbox({ root: dispatcher.root, workspace, factory, log });
   const ticketsDir = join(workspace, "team", "tickets");
   if (!existsSync(ticketsDir)) return [];

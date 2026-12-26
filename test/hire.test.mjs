@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildPermissions } from "../src/permissions.mjs";
 import { hireSlot, teachCheck, readWorkplaceState } from "../src/hire.mjs";
+import { autoFinishTeach } from "../src/runner.mjs";
 
 const slot = {
   id: "dev-auth",
@@ -126,6 +127,28 @@ test("hireSlot apply creates session, instructions, Teach prompt and state; seco
     const again = await hireSlot(args);
     assert.equal(again.action, "keep");
     assert.equal(client.created.length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("autoFinishTeach activates slot automatically once SKILL.md exists", () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-autoteach-"));
+  try {
+    mkdirSync(join(dir, "state", "workplaces"), { recursive: true });
+    writeFileSync(join(dir, "state", "workplaces", "dev-auth.json"), JSON.stringify({ slot: "dev-auth", status: "teach", sessionID: "ses_x" }), "utf8");
+    const skill = join(dir, ".opencode", "skills", "dev-auth", "SKILL.md");
+    mkdirSync(join(skill, ".."), { recursive: true });
+    writeFileSync(skill, "# Skill\n" + "контент ".repeat(40), "utf8");
+    const logs = [];
+    const done = autoFinishTeach({
+      dispatcher: { root: dir, workspace: dir, slots: [slot] },
+      factory: config,
+      log: (m) => logs.push(m),
+    });
+    assert.deepEqual(done, ["dev-auth"]);
+    assert.equal(readWorkplaceState(join(dir, "state"), "dev-auth").status, "active");
+    assert.match(logs[0], /теперь active|Teach принят/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

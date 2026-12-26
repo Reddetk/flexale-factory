@@ -155,7 +155,11 @@ test("dispatcher runs plan -> execute -> accept; state is never modified by disp
           "utf8",
         );
         const tp = join(fx.dir, "team", "tickets", "T-9001.md");
-        writeFileSync(tp, setFrontMatterField(readFileSync(tp, "utf8"), "plan_ref", `"${rel}"`), "utf8");
+        let ttext = readFileSync(tp, "utf8");
+        ttext = setFrontMatterField(ttext, "plan_ref", `"${rel}"`);
+        // воркер пытается сам двинуть тикет — диспетчер обязан откатить
+        ttext = setFrontMatterField(ttext, "state", "In Review");
+        writeFileSync(tp, ttext, "utf8");
         return "Handoff: план готов";
       }
       if (id === "ses_w" && text.includes('"stage":"step-1"')) {
@@ -190,6 +194,9 @@ test("dispatcher runs plan -> execute -> accept; state is never modified by disp
     });
     const r1 = await d.runPhase("T-9001", "plan");
     assert.equal(r1.ok, true);
+    // воркер пытался сменить state, но companion-правило вернуло state обратно
+    assert.equal(parseFrontMatter(readFileSync(join(fx.dir, "team", "tickets", "T-9001.md"), "utf8")).fields.state, "In Dev");
+    assert.match(d.readRun("T-9001").stateGuard || "", /возвращён/);
     const r2 = await d.runPhase("T-9001", "execute");
     assert.equal(r2.ok, true);
     const ticketAbs = join(fx.dir, "team", "tickets", "T-9001.md");

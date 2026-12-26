@@ -4,7 +4,7 @@
 
 ## Что уже есть
 
-- `config/models.json` — **фасад моделей**: алиасы `llm:<tier>:<caps>` (`tier ∈ free|low|mid|high`, `caps` из `text, cv, pdf, audio, video, tools`). Должности ссылаются только на алиас; резолвер сверяет цепочку с живым каталогом `opencode api get /api/model` и пишет, какая модель выбрана и какие кандидаты отброшены.
+- `config/models.json` — **фасад моделей**: алиасы. Имена алиасов задаёт пользователь: можно использовать `llm:<tier>:<caps>` (`tier ∈ free|low|mid|high`, `caps` из `text, cv, pdf, audio, video, tools`), а можно завести своё имя с `capability` и цепочкой/назначением. `assignments` — ручное назначение конкретной LLM на алиас (перекрывает цепочку). Должности ссылаются только на имя алиаса, сырой `provider/model` в `workplaces.json` не пишется. Резолвер сверяет с живым каталогом `opencode api get /api/model`.
 - `config/workplaces.json` — **штатное расписание и рабочие места**: отделы, позиции, специализации, фрейм, алиас модели, MCP, shell, скилы, обязательный Teach. `tools_denied: true` — слепой проверяющий без MCP/shell. `conveyors` — порядок дизайн-конвейера.
 - `src/models.mjs` — парсер алиасов и резолвер.
 - `src/workplaces.mjs` — разворот позиции в слоты (`<позиция>-<специализация>`) и валидация: нельзя оставить слот без MCP/shell (кроме `tools_denied`), пустого skills, без Teach или с MCP, которого нет в OpenCode.
@@ -20,6 +20,11 @@ npm run check             # фасад по живому каталогу + шт
 npm run check:models      # только модели
 npm run check:workplaces  # только рабочие места
 node src/cli.mjs workplaces:list
+node src/cli.mjs models:list
+node src/cli.mjs models:assign ba-llm opencode-go/deepseek-v4.1-flash --capability llm:mid:text+tools
+node src/cli.mjs models:assign llm:mid:text+tools opencode-go/deepseek-v4.1-flash-fast
+node src/cli.mjs models:assign ba-llm auto        # вернуть цепочку из aliases[].chain
+node src/cli.mjs workplaces:link business-analyst ba-llm
 node src/cli.mjs hire --only business-analyst       # dry-run
 node src/cli.mjs hire --apply --only business-analyst
 node src/cli.mjs teach:check --apply

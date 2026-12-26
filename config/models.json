@@ -1,6 +1,7 @@
 {
   "$comment": "Фасад моделей. Должности и слоты ссылаются только на алиас llm:<tier>:<caps>; сырые provider/model не используются. Резолвер сверяет цепочку с живым каталогом `opencode api get /api/model`.",
   "tiers": ["free", "low", "mid", "high"],
+  "assignments": {},
   "aliases": {
     "llm:free:text": {
       "chain": ["opencode-go/iceman-contributor-free", "opencode/deepseek-v4.1-flash-free"]

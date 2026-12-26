@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
-import { existsSync, readFileSync } from "node:fs";
-import { loadJson, checkModelsConfig, loadLiveCatalog, resolveAlias } from "./models.mjs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { loadJson, checkModelsConfig, loadLiveCatalog, resolveAlias, parseAlias } from "./models.mjs";
 import { loadJsonFile, validateWorkplaces, loadKnownMcp } from "./workplaces.mjs";
 import { installAgentFiles, hireSlot, teachCheck } from "./hire.mjs";
 import { OpenCodeClient, loadGlobalDenyRules } from "./opencode.mjs";
@@ -67,6 +67,103 @@ function fmtModel(r) {
     `${r.alias} -> ${r.model} (${r.input.join("+")}${r.tools ? ", tools" : ""}, ${ctx}, ${cost})` +
     (r.skipped.length ? ` [fallback: ${r.skipped.map((s) => s.id).join(", ")}]` : "")
   );
+}
+
+function modelsConfigPath(flags) {
+  return resolve(flags.models || join(ROOT, "config", "models.json"));
+}
+function workplacesConfigPath(flags) {
+  return resolve(flags.workplaces || join(ROOT, "config", "workplaces.json"));
+}
+function writeJson(file, obj) {
+  writeFileSync(file, JSON.stringify(obj, null, 2) + "\n", "utf8");
+}
+
+function cmdModelsList(flags) {
+  const cfg = loadJson(modelsConfigPath(flags));
+  const catalog = catalogFromFlags(flags);
+  let bad = 0;
+  for (const alias of Object.keys(cfg.aliases || {})) {
+    try {
+      const r = resolveAlias(catalog, cfg, alias);
+      console.log(`[ok] ${alias}${r.capability !== alias ? ` (capability ${r.capability})` : ""}${r.assigned ? " [assigned]" : ""} -> ${r.model}`);
+    } catch (e) {
+      bad++;
+      console.log(`[FAIL] ${alias}: ${e.message}`);
+    }
+  }
+  return bad ? 1 : 0;
+}
+
+function cmdModelsAssign(positional, flags) {
+  const alias = positional[1];
+  const target = positional[2];
+  if (!alias || !target) {
+    console.log("usage: models:assign <alias> <provider/model|auto> [--capability llm:<tier>:<caps>]");
+    return 2;
+  }
+  const file = modelsConfigPath(flags);
+  const cfg = loadJson(file);
+  cfg.aliases = cfg.aliases || {};
+  cfg.assignments = cfg.assignments || {};
+  if (!cfg.aliases[alias]) {
+    const capability = flags.capability || (alias.startsWith("llm:") ? alias : null);
+    if (!capability) {
+      console.log(`[FAIL] новый алиас ${alias}: нужен --capability llm:<tier>:<caps>`);
+      return 1;
+    }
+    try {
+      parseAlias(capability, cfg.tiers);
+    } catch (e) {
+      console.log(`[FAIL] ${e.message}`);
+      return 1;
+    }
+    cfg.aliases[alias] = { capability, chain: [] };
+  }
+  if (target === "auto") {
+    delete cfg.assignments[alias];
+  } else {
+    if (!/^[^/\s]+\/\S+$/.test(target)) {
+      console.log(`[FAIL] модель должна быть provider/model, получено ${target}`);
+      return 1;
+    }
+    cfg.assignments[alias] = target;
+  }
+  try {
+    const r = resolveAlias(catalogFromFlags(flags), cfg, alias);
+    console.log(`[ok] ${alias} -> ${r.model}${r.assigned ? " (назначено пользователем)" : ""}`);
+  } catch (e) {
+    console.log(`[FAIL] ${e.message}`);
+    return 1;
+  }
+  writeJson(file, cfg);
+  console.log(`[ok] записано в ${file}`);
+  return 0;
+}
+
+function cmdWorkplacesLink(positional, flags) {
+  const position = positional[1];
+  const alias = positional[2];
+  if (!position || !alias) {
+    console.log("usage: workplaces:link <position-id> <model-alias>");
+    return 2;
+  }
+  const modelsCfg = loadJson(modelsConfigPath(flags));
+  if (!modelsCfg.aliases?.[alias]) {
+    console.log(`[FAIL] алиас ${alias} не описан в models.json`);
+    return 1;
+  }
+  const file = workplacesConfigPath(flags);
+  const cfg = loadJsonFile(file);
+  const pos = (cfg.positions || []).find((p) => p.id === position);
+  if (!pos) {
+    console.log(`[FAIL] позиция ${position} не найдена`);
+    return 1;
+  }
+  pos.model = alias;
+  writeJson(file, cfg);
+  console.log(`[ok] ${position} -> ${alias}`);
+  return 0;
 }
 
 function cmdModelsCheck(flags) {
@@ -294,6 +391,9 @@ const { positional, flags } = parseArgs(process.argv.slice(2));
 const cmd = positional[0] || "check";
 let code = 0;
 if (cmd === "models:check") code = cmdModelsCheck(flags);
+else if (cmd === "models:list") code = cmdModelsList(flags);
+else if (cmd === "models:assign") code = cmdModelsAssign(positional, flags);
+else if (cmd === "workplaces:link") code = cmdWorkplacesLink(positional, flags);
 else if (cmd === "workplaces:check") code = cmdWorkplacesCheck(flags);
 else if (cmd === "workplaces:list") code = cmdWorkplacesList(flags);
 else if (cmd === "agents:install") code = await cmdAgentsInstall(flags);
@@ -307,7 +407,7 @@ else if (cmd === "check") {
   const w = cmdWorkplacesCheck(flags);
   code = code || w;
 } else {
-  console.error("Команды: check | models:check | workplaces:check | workplaces:list | agents:install | hire | teach:check | ingest | dispatch | serve");
+  console.error("Команды: check | models:check | models:list | models:assign | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
   code = 2;
 }
 if (code !== null && code !== undefined) process.exit(code);

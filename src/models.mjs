@@ -42,12 +42,15 @@ export function modelMeets(model, spec, minContext = 0) {
 }
 
 export function resolveAlias(catalog, config, alias) {
-  if (!config.aliases?.[alias]) throw new Error(`алиас ${alias} не описан в models.json`);
-  const entry = config.aliases[alias];
-  const spec = parseAlias(alias, config.tiers);
+  const entry = config.aliases?.[alias];
+  if (!entry) throw new Error(`алиас ${alias} не описан в models.json`);
+  const capability = entry.capability || alias;
+  const spec = parseAlias(capability, config.tiers);
+  const assigned = config.assignments?.[alias];
+  const chain = assigned ? (Array.isArray(assigned) ? assigned : [assigned]) : entry.chain || [];
   const byId = new Map(catalog.map((m) => [catalogId(m), m]));
   const skipped = [];
-  for (const id of entry.chain || []) {
+  for (const id of chain) {
     const model = byId.get(id);
     if (!model) {
       skipped.push({ id, why: ["нет в каталоге"] });
@@ -60,6 +63,8 @@ export function resolveAlias(catalog, config, alias) {
     }
     return {
       alias,
+      capability,
+      assigned: Boolean(assigned),
       tier: spec.tier,
       caps: spec.caps,
       providerID: model.providerID,

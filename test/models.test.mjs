@@ -66,6 +66,28 @@ test("resolveAlias: throws when nothing fits, listing why", () => {
   assert.throws(() => resolveAlias(catalog, cfg, "llm:free:text"), /не описан/);
 });
 
+test("named alias: custom name with capability and user assignment override", () => {
+  const cfg2 = {
+    tiers: ["free", "low", "mid", "high"],
+    aliases: {
+      "ba-llm": { capability: "llm:mid:text+tools", chain: ["go/ok"] },
+      "llm:free:cv": { chain: ["local/qwen4"] },
+    },
+    assignments: {},
+  };
+  assert.equal(resolveAlias(catalog, cfg2, "ba-llm").model, "go/ok");
+  cfg2.assignments["ba-llm"] = "go/spare";
+  const r = resolveAlias(catalog, cfg2, "ba-llm");
+  assert.equal(r.model, "go/spare");
+  assert.equal(r.assigned, true);
+  cfg2.assignments["ba-llm"] = "x/no-tools";
+  assert.throws(() => resolveAlias(catalog, cfg2, "ba-llm"), /не разрешился/);
+  const chk = checkModelsConfig(cfg2, catalog);
+  assert.equal(chk.ok, false);
+  delete cfg2.assignments["ba-llm"];
+  assert.equal(checkModelsConfig(cfg2, catalog).ok, true);
+});
+
 test("checkModelsConfig: collects all aliases or errors", () => {
   const ok = checkModelsConfig(cfg, catalog);
   assert.equal(ok.ok, true);

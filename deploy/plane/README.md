@@ -83,7 +83,7 @@ node src/cli.mjs serve --workspace ../Diplom --port 4310 --host 0.0.0.0
 
 ## 4. Документация проекта — Plane Project Pages
 
-Отдельный Docmost не используется: документацию ведём в **Project Pages** самого Plane (self-hosted, v1.5.3).
+Документацию ведём в **Project Pages** самого Plane (self-hosted, v1.5.3).
 Публичный `/api/v1` страницы не покрывает (`404`), поэтому `src/plane-pages.mjs` (`PlanePagesClient`) — наш
 фасад над внутренним API Plane: `GET /auth/get-csrf-token/` → form `POST /auth/sign-in/` (email/пароль,
 cookie `session-id`), затем `GET/POST/PATCH/DELETE /api/workspaces/<slug>/projects/<id>/pages/…`.

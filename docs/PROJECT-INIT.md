@@ -8,7 +8,7 @@
 1. **Plane — один проект** `<KEY>` с названием `<NAME>`, набором состояний `To Do, In Progress, In Dev, In Review, In QA, Blocked, Done`, метками `board:kanban` и `board:scrum`.
 2. **Две борды (Saved Board Views) в этом же проекте:** `Kanban` (фильтр по метке `board:kanban`) и `Scrum` (фильтр по метке `board:scrum`); layout `board`, группировка по `state`, пустые группы скрыты.
 3. **Начальная команда:** 10 отдельных аккаунтов Plane (`config/initial-team.json`) — Product Owner, Scrum Master/DoD, BA, SA, UX, UI, Backend, Frontend, QA, DevOps. У каждого свой логин `<key>-<роль>` и пароль; в описании аккаунта (`WorkspaceMember.company_role`) — `OpenCode session: http://127.0.0.1:28894/session/<id>`; имя = animal-title сессии. Пароль в Plane/UI не светится, ссылка на сессию — в профиле участника.
-4. **Project Page в Plane:** страница `<NAME> — Project Home` (`Project Pages`, self-hosted internal API через `src/plane-pages.mjs`: admin email/password + CSRF/cookie-сессия) со ссылкой на Plane-проект, списком бордов и команды. Docmost не используется.
+4. **Project Page в Plane:** страница `<NAME> — Project Home` (`Project Pages`, self-hosted internal API через `src/plane-pages.mjs`: admin email/password + CSRF/cookie-сессия) со ссылкой на Plane-проект, списком бордов и команды.
 
 ## Почему одна проект = две борды
 

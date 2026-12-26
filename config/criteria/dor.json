@@ -1,18 +1,18 @@
 {
   "id": "dor",
   "title": "Definition of Ready",
-  "version": 1,
+  "version": 2,
   "date": "2026-12-26",
   "owner": "dor-agent",
   "ownerPosition": "dor-agent",
   "gates": ["dor", "plan", "decompose"],
-  "scope": "Готовность тикета к работе (перед In Dev): конверт, план, проверка плана, декомпозиция. Отдельная сущность от DoD.",
+  "scope": "DoR решает, что готово для спринта: элемент продукта/тикет отрефайнен и готов к входу в спринт (Sprint Planning → In Dev). Не путать с DoD (готовность к pull request) и с финальной приёмкой (gate done).",
   "items": [
-    { "id": "R-01", "check": "Конверт тикета полный для своего типа", "proof": "python tools/ticket_lint.py T-NNNN.md -> [ok]" },
-    { "id": "R-02", "check": "Есть plan_ref и план по шаблону с YAML-шапкой протокола", "proof": "protocol_gate.py T-NNNN --stage dor" },
-    { "id": "R-03", "check": "План проверен слепым companion (модель ≠ автор), verdict pass", "proof": "protocol_gate.py --stage plan" },
-    { "id": "R-04", "check": "Каждый шаг декомпозирован: подзадача, наблюдаемый DoD-критерий, команда проверки; проверено companion", "proof": "protocol_gate.py --stage decompose" },
-    { "id": "R-05", "check": "AC / done_when отражены в плане и декомпозиции", "proof": "план: Situation/AC + §2.1" },
+    { "id": "R-01", "check": "Ценность и граница понятны: story в эпик-матрице, AC/done_when в GWT, INVEST", "proof": "config/epics.json + ticket ac/done_when" },
+    { "id": "R-02", "check": "Конверт тикета полный для своего типа", "proof": "python tools/ticket_lint.py T-NNNN.md -> [ok]" },
+    { "id": "R-03", "check": "Оценка есть, зависимости и риски названы, item в продуктивном бэклоге отранжирован", "proof": "config/backlog.json (priority, estimate)" },
+    { "id": "R-04", "check": "План готов к спринту и проверен слепым companion (модель ≠ автор)", "proof": "protocol_gate.py --stage plan" },
+    { "id": "R-05", "check": "Декомпозиция: каждый шаг → наблюдаемый критерий и команда проверки; проверено companion", "proof": "protocol_gate.py --stage decompose" },
     { "id": "R-06", "check": "Профильный skill назван; гейты не block; WIP не превышен", "proof": "шапка плана (skill), gates тикета" }
   ]
 }

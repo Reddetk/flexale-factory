@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { loadJson, checkModelsConfig, loadLiveCatalog, resolveAlias, parseAlias } from "./models.mjs";
 import { loadJsonFile, validateWorkplaces, loadKnownMcp } from "./workplaces.mjs";
 import { installAgentFiles, hireSlot, teachCheck } from "./hire.mjs";
@@ -9,6 +9,7 @@ import { OpenCodeClient, loadGlobalDenyRules } from "./opencode.mjs";
 import { validateBoards } from "./boards.mjs";
 import { validateEpics } from "./epics.mjs";
 import { validateCriteria } from "./criteria.mjs";
+import { validateBacklog, scoreItem, planSprint } from "./backlog.mjs";
 import { initWorkspace, checkWorkspace } from "./workspace.mjs";
 import { Dispatcher, phaseForState, parseFrontMatter } from "./dispatch.mjs";
 import { ingestInbox, tickOnce, startServer } from "./runner.mjs";
@@ -292,6 +293,91 @@ function cmdCriteriaCheck(flags) {
   return res.ok ? 0 : 1;
 }
 
+function backlogFiles(flags) {
+  return {
+    backlogPath: resolve(flags.backlog || join(ROOT, "config", "backlog.json")),
+    epicsPath: resolve(flags.epics || join(ROOT, "config", "epics.json")),
+  };
+}
+
+function cmdBacklogCheck(flags) {
+  const { backlogPath, epicsPath } = backlogFiles(flags);
+  const backlog = loadJsonFile(backlogPath);
+  const epics = loadJsonFile(epicsPath);
+  const workplaces = loadJsonFile(workplacesConfigPath(flags));
+  const res = validateBacklog(backlog, epics, workplaces);
+  const st = res.stats;
+  console.log(
+    `[${res.ok ? "ok" : "FAIL"}] продуктовый бэклог: ${st.items} элементов` +
+      (st.top ? `, top=${st.top.id} score=${st.top.score}; statuses=${JSON.stringify(st.byStatus)}` : ""),
+  );
+  for (const e of res.errors) console.log(`[FAIL] ${e}`);
+  return res.ok ? 0 : 1;
+}
+
+function cmdBacklogList(flags) {
+  const { backlogPath } = backlogFiles(flags);
+  const backlog = loadJsonFile(backlogPath);
+  const items = [...(backlog.items || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+  if (!items.length) {
+    console.log("бэклог пуст");
+    return 0;
+  }
+  for (const it of items) {
+    let score = null;
+    try {
+      score = scoreItem(it);
+    } catch {
+      /* валидатор покажет ошибку */
+    }
+    console.log(
+      `${String(it.order).padStart(3)}. ${it.id} [${it.status}] score=${score ?? "?"} est=${it.estimate} ${it.type}: ${it.title} | ${it.role}/${it.area} epic=${it.epic || "-"} story=${it.story || "-"} sprint=${it.sprint || "-"}`,
+    );
+  }
+  return 0;
+}
+
+function cmdBacklogPlan(flags) {
+  if (!flags.sprint) {
+    console.log("[FAIL] нужен --sprint S-NN");
+    return 1;
+  }
+  const { backlogPath, epicsPath } = backlogFiles(flags);
+  const backlog = loadJsonFile(backlogPath);
+  const epics = loadJsonFile(epicsPath);
+  const workplaces = loadJsonFile(workplacesConfigPath(flags));
+  const chk = validateBacklog(backlog, epics, workplaces);
+  if (!chk.ok) {
+    for (const e of chk.errors) console.log(`[FAIL] ${e}`);
+    return 1;
+  }
+  const capacity = flags.capacity ? Number(flags.capacity) : undefined;
+  const plan = planSprint({ backlog, epics, sprint: String(flags.sprint), capacity, apply: flags.apply === true });
+  console.log(
+    `[${flags.apply === true ? "ok" : "dry"}] Sprint Planning ${plan.sprint}: выбрано ${plan.selected.length} из ${backlog.items.length} по порядку product backlog; capacity=${plan.capacity}, истрачено=${plan.used}, остаток=${plan.remaining}`,
+  );
+  for (const s of plan.selected) console.log(`  + ${s.id} (${s.estimate}ч) ${s.title} -> ${s.area}`);
+  for (const [slot, ids] of Object.entries(plan.bySlot)) console.log(`  distribute ${slot}: ${ids.join(", ")}`);
+  for (const s of plan.skipped) console.log(`  - ${s.id}: ${s.reason} (${s.estimate}ч)`);
+  if (flags.apply === true) {
+    writeJson(backlogPath, plan.backlog);
+    writeJson(epicsPath, plan.epics);
+    const dir = join(ROOT, "state", "planning");
+    mkdirSync(dir, { recursive: true });
+    writeJson(join(dir, `${plan.sprint}.json`), {
+      sprint: plan.sprint,
+      capacity: plan.capacity,
+      used: plan.used,
+      selected: plan.selected.map((s) => ({ id: s.id, order: s.order, estimate: s.estimate, role: s.role, area: s.area, story: s.story || null, ticket: (s.tickets || [])[0] || null })),
+      bySlot: plan.bySlot,
+      skipped: plan.skipped,
+      at: new Date().toISOString(),
+    });
+    console.log(`[ok] записано: ${backlogPath}, ${epicsPath}, state/planning/${plan.sprint}.json`);
+  }
+  return 0;
+}
+
 function cmdEpicsCheck(flags) {
   const epics = loadJsonFile(resolve(flags.epics || join(ROOT, "config", "epics.json")));
   const workplaces = loadJsonFile(workplacesConfigPath(flags));
@@ -515,6 +601,9 @@ else if (cmd === "workplaces:check") code = cmdWorkplacesCheck(flags);
 else if (cmd === "boards:check") code = cmdBoardsCheck(flags);
 else if (cmd === "epics:check") code = cmdEpicsCheck(flags);
 else if (cmd === "criteria:check") code = cmdCriteriaCheck(flags);
+else if (cmd === "backlog:check") code = cmdBacklogCheck(flags);
+else if (cmd === "backlog:list") code = cmdBacklogList(flags);
+else if (cmd === "backlog:plan") code = cmdBacklogPlan(flags);
 else if (cmd === "workplaces:list") code = cmdWorkplacesList(flags);
 else if (cmd === "agents:install") code = await cmdAgentsInstall(flags);
 else if (cmd === "hire") code = await cmdHire(flags);
@@ -528,9 +617,10 @@ else if (cmd === "check") {
   const b = cmdBoardsCheck(flags);
   const e = cmdEpicsCheck(flags);
   const c = cmdCriteriaCheck(flags);
-  code = code || w || b || e || c;
+  const bl = cmdBacklogCheck(flags);
+  code = code || w || b || e || c || bl;
 } else {
-  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | epics:check | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
+  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | epics:check | backlog:check | backlog:list | backlog:plan | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
   code = 2;
 }
 if (code !== null && code !== undefined) process.exit(code);

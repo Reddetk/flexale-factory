@@ -22,6 +22,7 @@ help:
 	@echo "  make dispatch T=T-0230 PHASE=build"
 	@echo "  make catalog-snapshot обновить $(SNAPSHOT) из живого OpenCode"
 	@echo "  make clean            удалить $(WORKSPACE)"
+	@echo "  node src/cli.mjs backlog:check | backlog:list | backlog:plan --sprint S-NN [--apply]"
 
 doctor:
 	$(NODE) src/doctor.mjs --workspace "$(WORKSPACE)"
@@ -34,6 +35,7 @@ check-offline:
 	$(NODE) src/cli.mjs boards:check
 	$(NODE) src/cli.mjs criteria:check
 	$(NODE) src/cli.mjs epics:check
+	$(NODE) src/cli.mjs backlog:check
 
 check-live:
 	$(NODE) src/cli.mjs models:check
@@ -41,6 +43,7 @@ check-live:
 	$(NODE) src/cli.mjs boards:check
 	$(NODE) src/cli.mjs criteria:check
 	$(NODE) src/cli.mjs epics:check
+	$(NODE) src/cli.mjs backlog:check
 	$(NODE) src/doctor.mjs --live --workspace "$(WORKSPACE)"
 
 test:

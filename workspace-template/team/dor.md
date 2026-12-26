@@ -1,8 +1,7 @@
-# Definition of Ready (DoR) — отдельная сущность
+# Definition of Ready (DoR) — готовность к спринту
 
-Версия 3 (2026-12-26). Владелец: `dor-agent` (проверка готовности тикета до `In Dev`).
-Гейты: `dor`, `plan`, `decompose` (`tools/protocol_gate.py`). Машинный реестр: `config/criteria/dor.json`.
-DoD — отдельная сущность: `team/dod.md`.
+DoR решает, что готово для спринта (Sprint Planning → In Dev). Владелец: dor-agent. Гейты: dor, plan, decompose.
+DoD — отдельная сущность (готовность к pull request): team/dod.md.
 
 ## DoR — Definition of Ready
 

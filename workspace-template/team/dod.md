@@ -1,8 +1,7 @@
-# Definition of Done (DoD) — отдельная сущность
+# Definition of Done (DoD) — готовность к pull request
 
-Версия 3 (2026-12-26). Владелец: живой `dod-agent` (актуальность, полнота, объективность критериев, глоссарий).
-Гейты: `steps`, `done` (`tools/protocol_gate.py`). Машинный реестр: `config/criteria/dod.json`.
-DoR — отдельная сущность: `team/dor.md`.
+DoD решает, что готово для pull request (MR): In Dev доведён до PR. Владелец: живой dod-agent. Гейт: steps.
+Финальная приёмка после MR/QA — отдельный gate done, не DoD. DoR — отдельная сущность: team/dor.md.
 
 ## DoD — Definition of Done
 

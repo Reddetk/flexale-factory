@@ -1,0 +1,5 @@
+{
+  "$comment": "Product Backlog — упорядоченная очередь работы (порядок = приоритет), владелец Product Manager. НЕ эпик-матрица: эпик-матрица (config/epics.json) — это дерево «эпик → user stories → роль/слот» для трассировки; бэклог — что делаем следующим и в каком порядке. Sprint Backlog = подмножество, выбранное backlog:plan под ёмкость спринта. Поля item: id PB-NNN, order (1..N), type story|bug|task|spike, title, status new|refining|ready|in_sprint|done, estimate, priority {method: wsjf|rice, ...}, epic/story (для story обязательно), role, area, sprint|null, tickets[].",
+  "capacity_per_sprint_h": 40,
+  "items": []
+}

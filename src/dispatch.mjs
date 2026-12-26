@@ -495,7 +495,7 @@ export class Dispatcher {
     for (let round = 1; round <= 2; round++) {
       const prompt = [
         `FACTORY-TICKET {"ticket":"${ticketId}","slot":"${qaSlotId}","stage":"accept"}`,
-        `Проверь приёмку тикета ${ticketId} по Definition of Done (team/dod.md; DoR — отдельная сущность team/dor.md): тикет team/tickets/${ticketId}.md, план ${planRel} (если plan_ref пуст — найди по тикету).`,
+        `Проверь финальную приёмку тикета ${ticketId} после MR (gate done; DoD — готовность к PR — уже должна быть подтверждена по team/dod.md, DoR — готовность к спринту — отдельная сущность team/dor.md): тикет team/tickets/${ticketId}.md, план ${planRel} (если plan_ref пуст — найди по тикету).`,
         `Заполни в тикете раздел «## Доказательства» строками «команда | результат | дата» по реально выполненным проверкам. В YAML-шапку тикета добавь reviewed_by: ${qaSlotId} и verifier: "pass (DoD)", но только если проверка действительно пройдена.`,
         "Поле state не меняй, тикет на доске не двигай. Если что-то не подтверждено — не подписывай, напиши чего не хватает в ответе.",
         issues ? `\nПредыдущая попытка не принята гейтом:\n${issues.slice(0, 1200)}` : "",

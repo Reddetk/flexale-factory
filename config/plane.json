@@ -1,0 +1,15 @@
+{
+  "$comment": "Plane (self-hosted) — доска/источник истины тикетов. API-ключ и webhook-секрет берутся из env (PLANE_API_KEY, PLANE_WEBHOOK_SECRET; локально .env). Проекты: sprint (канбан-состояния спринт-конвейера) и kanban (обеспечивающие роли).",
+  "baseUrl": "http://localhost:8088",
+  "workspace": "flexale",
+  "apiKeyEnv": "PLANE_API_KEY",
+  "projects": {
+    "sprint": { "name": "Factory Sprint", "identifier": "SPRINT", "description": "Sprint conveyor: To Do - In Dev - In Review - In QA - Blocked - Done" },
+    "kanban": { "name": "Factory Kanban", "identifier": "KANBAN", "description": "Kanban for support roles: To Do - In Progress - In Review - Done" }
+  },
+  "webhook": {
+    "url": "http://host.docker.internal:4310/hooks/plane",
+    "secretEnv": "PLANE_WEBHOOK_SECRET"
+  },
+  "labels": { "auto": "factory-auto" }
+}

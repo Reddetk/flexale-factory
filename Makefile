@@ -4,9 +4,10 @@ NODE ?= node
 WORKSPACE ?= workspace
 SNAPSHOT ?= config/catalog.snapshot.json
 PORT ?= 4310
+HOST ?= 0.0.0.0
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor check check-offline check-live test workspace-init workspace-check hire-dry hire catalog-snapshot serve dispatch ingest clean
+.PHONY: help doctor check check-offline check-live test workspace-init workspace-check hire-dry hire catalog-snapshot serve dispatch ingest clean plane-status plane-bootstrap plane-bootstrap-apply
 
 help:
 	@echo "Flexale factory targets:"
@@ -73,7 +74,16 @@ catalog-snapshot:
 	$(NODE) src/cli.mjs catalog:snapshot --out "$(SNAPSHOT)"
 
 serve:
-	$(NODE) src/cli.mjs serve --workspace "$(WORKSPACE)" --port $(PORT)
+	$(NODE) src/cli.mjs serve --workspace "$(WORKSPACE)" --host $(HOST) --port $(PORT)
+
+plane-status:
+	$(NODE) src/cli.mjs plane:status
+
+plane-bootstrap:
+	$(NODE) src/cli.mjs plane:bootstrap
+
+plane-bootstrap-apply:
+	$(NODE) src/cli.mjs plane:bootstrap --apply
 
 dispatch:
 	$(NODE) src/cli.mjs dispatch --ticket "$(T)" --phase "$(PHASE)" --workspace "$(WORKSPACE)"

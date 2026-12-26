@@ -9,13 +9,14 @@
 |---|---|---|---|---|
 | R0 | Окружение (offline) | `make doctor` | Node ≥ 22, Python 3.11+, git, GNU Make | версии, remote, наличие/отсутствие OpenCode, Docker; жёсткие FAIL только по Node/Python/git |
 | R1 | Статические конфиги | `make check` | только Node | 6 алиасов моделей резолвятся по вшитому снимку `config/catalog.snapshot.json`; штат 15 позиций / 33 слота; доски Kanban 5 / Sprint 10; эпик-матрица, продуктовый бэклог, change requests, типы/реестр спринтов, церемонии и PBR-рефинмент валидны; критерии (DoR/DoD — 2 отдельные сущности); OpenCode и `~/.config/opencode` НЕ нужны |
-| R2 | Unit-тесты | `make test` | только Node | 39 тестов: модели, рабочие места, доски, критерии, эпики, бэклог/спринт-планирование, change requests, типы спринтов, церемонии, refinement Kanban, hire/Teach + авто-активация Teach, откат state воркера диспетчером, диспетчер фаз, GitLab-события |
+| R2 | Unit-тесты | `make test` | только Node | 43 теста: модели, рабочие места, доски, критерии, эпики, бэклог/спринт-планирование, change requests, типы спринтов, церемонии, refinement Kanban, hire/Teach + авто-активация Teach, откат state воркера диспетчером, диспетчер фаз, GitLab-события, Plane routing/state через PlaneBoard |
 | R3 | Bootstrap workspace | `make workspace-init && make workspace-check` | только Node | `./workspace` создаётся из `workspace-template`: протокол, отдельные `team/dor.md` и `team/dod.md`, шаблоны, 14 фреймов, гейты `tools/*.py`; проверяются все фреймы позиций |
 | R4 | План найма (offline) | `make hire-dry` | Node + snapshot | все 33 слота получают агента, алиас модели, animal-имя сессии, число правил/инструкций; ничего не создаётся |
 | R5 | Live-проверка моделей и MCP | `make check-live` | запущенный OpenCode + `~/.config/opencode/opencode.json` + workspace | живой каталог `/api/model`, MCP-серверы из конфига OpenCode, workspace, doctor --live |
 | R6 | Live-найм и Teach | `make hire` (`WORKSPACE=../Diplom`), `node src/cli.mjs teach:check --apply` | OpenCode server, открытые сессии | создаются постоянные сессии `<animal>-<position>`, инструкции, permissions; слот `active` только после `SKILL.md` |
 | R7 | Live-диспетчер | `make serve` / `make dispatch T=… PHASE=…` | OpenCode + workspace с `dispatch: auto`; для спринт-ролей `sprint: S-NN` | фазы `build → In Review`, GitLab webhook, `accept → Done`; companion-переходы |
 | R8 | Инфраструктура (опционально) | `docker compose up -d` в `deploy/docmost`; Plane self-hosted; GitLab webhook | Docker, `.env`, токены | Docmost на :3000; Plane; GitLab → `/hooks/gitlab` |
+| R9 | Plane-интеграция (live) | `make plane-bootstrap-apply`, `make plane-status`, `make serve` | запущенный Plane (:8088), `PLANE_API_KEY`/`PLANE_WEBHOOK_SECRET` в `.env`, webhook в Plane; workspace с тикетами | проекты SPRINT/KANBAN, состояния, импорт тикетов, webhook issue → `serve` → фаза → companion-переход в Plane. Установка — `deploy/plane/README.md` |
 
 ## Что НЕ переносится через git (нужно на новой машине)
 

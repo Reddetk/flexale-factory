@@ -65,33 +65,15 @@ export async function tickOnce({ dispatcher, workspace, factory, ingest = true, 
   const ticketsDir = join(workspace, "team", "tickets");
   if (!existsSync(ticketsDir)) return [];
   const triggered = [];
-  for (const name of readdirSync(ticketsDir)) {
-    if (!/^T-\d{4}\.md$/.test(name)) continue;
-    const text = readFileSync(join(ticketsDir, name), "utf8");
-    const fm = parseFrontMatter(text).fields;
-    if (fm.dispatch !== "auto") continue;
-    if (!fm.ticket) continue;
-    const ticketId = fm.ticket;
-    let slot = null;
-    try {
-      slot = dispatcher.resolveWorkerSlot(fm);
-    } catch {
-      /* ошибка выбора слота всплывёт в runPhase */
-    }
-    const boardMap = slot && dispatcher.boards?.boards?.[slot.board]?.stateToPhase;
-    const phase = phaseForState(fm.state, boardMap || factory.stateToPhase || {});
-    if (!phase) continue;
-    if (slot?.board === "sprint" && !/^S-\d{2,3}$/.test(String(fm.sprint || ""))) {
-      log(`[tick] ${ticketId}: позиция ${slot.position} работает в спринт-конвейере — нужен sprint: S-NN`);
-      continue;
-    }
-    if (busy.has(ticketId)) continue;
+
+  const runTicket = async (ticketId, phase, stateLabel) => {
+    if (busy.has(ticketId)) return;
     const run = dispatcher.readRun(ticketId);
     const st = run.phases?.[phase]?.status;
-    if (st === "done" || st === "blocked") continue;
+    if (st === "done" || st === "blocked") return;
     busy.add(ticketId);
     try {
-      log(`[tick] ${ticketId} state="${fm.state}" -> phase=${phase}`);
+      log(`[tick] ${ticketId} state="${stateLabel}" -> phase=${phase}${dispatcher.planeBoard ? " (Plane)" : ""}`);
       await dispatcher.runPhase(ticketId, phase);
       triggered.push({ ticket: ticketId, phase, ok: true });
     } catch (e) {
@@ -100,6 +82,49 @@ export async function tickOnce({ dispatcher, workspace, factory, ingest = true, 
     } finally {
       busy.delete(ticketId);
     }
+  };
+
+  const processTicket = async (ticketId, fm, stateValue, boardKey = null) => {
+    let slot = null;
+    try {
+      slot = dispatcher.resolveWorkerSlot(fm);
+    } catch {
+      /* ошибка выбора слота всплывёт в runPhase */
+    }
+    const board = boardKey || slot?.board || null;
+    const boardMap = board && dispatcher.boards?.boards?.[board]?.stateToPhase;
+    const phase = phaseForState(stateValue, boardMap || factory.stateToPhase || {});
+    if (!phase) return;
+    if (board === "sprint" && !dispatcher.planeBoard && !/^S-\d{2,3}$/.test(String(fm.sprint || ""))) {
+      log(`[tick] ${ticketId}: позиция ${slot.position} работает в спринт-конвейере — нужен sprint: S-NN`);
+      return;
+    }
+    await runTicket(ticketId, phase, stateValue);
+  };
+
+  // Плановый режим: состояние/проект тикета читаются из Plane (источник истины — доска Plane)
+  if (dispatcher.planeBoard) {
+    await dispatcher.planeBoard.syncLight();
+    for (const name of readdirSync(ticketsDir)) {
+      if (!/^T-\d{4}\.md$/.test(name)) continue;
+      const tf = join(ticketsDir, name);
+      const fm = parseFrontMatter(readFileSync(tf, "utf8")).fields;
+      if (fm.dispatch !== "auto") continue;
+      const item = await dispatcher.planeBoard.refreshTicket(fm.ticket);
+      if (!item) continue;
+      await processTicket(item.ticketId, fm, item.stateName, item.projectKey);
+    }
+    return triggered;
+  }
+
+  // Fallback без Plane (локальный файл тикета как доска)
+  for (const name of readdirSync(ticketsDir)) {
+    if (!/^T-\d{4}\.md$/.test(name)) continue;
+    const text = readFileSync(join(ticketsDir, name), "utf8");
+    const fm = parseFrontMatter(text).fields;
+    if (fm.dispatch !== "auto") continue;
+    if (!fm.ticket) continue;
+    await processTicket(fm.ticket, fm, fm.state, null);
   }
   return triggered;
 }
@@ -217,6 +242,11 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
         } catch {
           return send(400, { error: "bad json" });
         }
+        if (dispatcher.planeBoard) {
+          send(202, { accepted: true, source: "plane", event: req.headers["x-plane-event"] || "" });
+          tickOnce({ dispatcher, workspace, factory, busy, ingest: false, log }).catch((e) => log(`[plane] tick error: ${e.message}`));
+          return;
+        }
         const ev = planeEventToDispatch(payload, factory, req.headers);
         if (!ev) return send(422, { error: "не найден ticket/phase в событии доски" });
         send(202, { accepted: true, ...ev });
@@ -249,11 +279,11 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
         if (!tr) return send(202, { accepted: true, ignored: true, reason: `событие ${evt.action}/${evt.state} не меняет state` });
         const tf = join(workspace, "team", "tickets", `${evt.ticket}.md`);
         if (!existsSync(tf)) return send(404, { error: `нет тикета ${evt.ticket}` });
-        const current = dispatcher.ticketState(evt.ticket);
+        const current = await dispatcher.currentState(evt.ticket);
         if (!tr.from.includes(current)) {
           return send(200, { accepted: true, ignored: true, reason: `state ${current} не в ${tr.from.join("/")}` });
         }
-        dispatcher.setTicketState(evt.ticket, tr.to);
+        await dispatcher.applyState(evt.ticket, tr.to);
         const run = dispatcher.readRun(evt.ticket);
         run.transitions = run.transitions || [];
         run.transitions.push({

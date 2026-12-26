@@ -2,7 +2,7 @@
 
 Дата: 2026-12-26. Проект: `flexale-factory` (отдельно от `Diplom`).
 
-## 0. Исправление модели досок (2026-12-26)
+- **Plane как система учёта (2026-12-27):** `plane:bootstrap --apply` (идемпотентно) настроил проекты `SPRINT` (To Do/In Dev/In Review/In QA/Blocked/Done) и `KANBAN` (To Do/In Progress/In Review/Done), метку `factory-auto`, импортировал 215 тикетов из `Diplom/team/tickets`; webhook `issue` на `http://host.docker.internal:4310/hooks/plane` (HMAC) создан в Plane; `serve` при состоянии Plane запускает фазу, companion переводит состояние в Plane через API. Live: `T-0230` из Plane `In Dev → build → In Review` (Plane state обновлён 27.12), затем `In QA → accept → Done` (проверяется). Воркеры не имеют доступа к Plane API; stateGuard откатывает изменения локального зеркала. Установка — `deploy/plane/README.md`.
 
 Раньше все роли шли одним канбан-потоком — это ошибка. Теперь:
 - **Kanban** — только `product-manager`, `business-analyst`, `system-analyst`, `devops`, `discovery-researcher`; непрерывный поток, визуализирует занятость обеспечивающих сил (`config/boards.json`).

@@ -14,11 +14,18 @@ import { validateChangeRequests } from "./change-requests.mjs";
 import { validateSprintTypes, validateSprints } from "./sprints.mjs";
 import { validateCeremonies } from "./ceremonies.mjs";
 import { validateRefinement, refinementBoard } from "./refinement.mjs";
+import { createPlaneForFactory, ensureProject, ensureStates, ensureLabel, importTickets, DESIRED_STATES } from "./plane-bootstrap.mjs";
+import { PlaneBoard } from "./plane-board.mjs";
 import { initWorkspace, checkWorkspace } from "./workspace.mjs";
 import { Dispatcher, phaseForState, parseFrontMatter } from "./dispatch.mjs";
 import { ingestInbox, tickOnce, startServer } from "./runner.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+try {
+  if (existsSync(join(ROOT, ".env"))) process.loadEnvFile(join(ROOT, ".env"));
+} catch {
+  /* .env опционален */
+}
 
 function parseArgs(argv) {
   const positional = [];
@@ -632,22 +639,98 @@ async function cmdTeachCheck(flags) {
   return bad ? 1 : 0;
 }
 
-export function buildDispatcherContext(flags) {
+export async function buildDispatcherContext(flags) {
   const { models, workplaces, factory, workspace, knownMcp } = loadAll(flags);
   const v = validateWorkplaces(workplaces, { aliases: Object.keys(models.aliases || {}), knownMcp });
   if (!v.ok) throw new Error("штат невалиден: " + v.errors.join("; "));
   const client = new OpenCodeClient();
   const boards = loadJsonFile(resolve(flags.boards || join(ROOT, "config", "boards.json")));
+  let planeBoard = null;
+  const planeCfgPath = resolve(flags.plane || join(ROOT, "config", "plane.json"));
+  if (existsSync(planeCfgPath)) {
+    try {
+      const planeCfg = loadJsonFile(planeCfgPath);
+      planeBoard = await PlaneBoard.create({ root: ROOT, factory: { ...factory, plane: planeCfg }, env: process.env });
+      if (planeBoard) console.log("[plane] подключён как источник истины тикетов/состояний");
+    } catch (e) {
+      console.log(`[warn] Plane недоступен (${e.message}); fallback на файлы тикетов`);
+    }
+  }
   const dispatcher = new Dispatcher({
     root: ROOT,
     workspace,
     slots: v.slots,
     factory,
     boards,
+    planeBoard,
     client,
     log: (m) => console.log(m),
   });
-  return { factory, workspace, slots: v.slots, client, dispatcher };
+  return { factory, workspace, slots: v.slots, client, dispatcher, planeBoard };
+}
+
+function loadPlaneContext(flags) {
+  const factory = loadJsonFile(resolve(flags.factory || join(ROOT, "config", "factory.json")));
+  const planeCfg = loadJsonFile(resolve(flags.plane || join(ROOT, "config", "plane.json")));
+  const { client, cfg } = createPlaneForFactory({ ...factory, plane: planeCfg }, process.env);
+  const workspace = resolve(flags.workspace || process.env.FACTORY_WORKSPACE || factory.workspace);
+  const workplaces = loadJsonFile(workplacesConfigPath(flags));
+  const boards = loadJsonFile(resolve(flags.boards || join(ROOT, "config", "boards.json")));
+  return { factory, planeCfg, client, cfg, workspace, workplaces, boards };
+}
+
+async function cmdPlaneStatus(flags) {
+  const { client, planeCfg } = loadPlaneContext(flags);
+  const projects = await client.listProjects();
+  let bad = 0;
+  for (const [key, def] of Object.entries(planeCfg.projects || {})) {
+    const p = projects.find((x) => String(x.identifier || "").toLowerCase() === def.identifier.toLowerCase());
+    if (!p) {
+      console.log(`[FAIL] проект ${key} (${def.identifier}) не найден в Plane`);
+      bad++;
+      continue;
+    }
+    const states = await client.listStates(p.id);
+    const issues = await client.listAllIssues(p.id);
+    const names = states.map((s) => s.name).join(", ");
+    const desired = (DESIRED_STATES[key] || []).map((s) => s.name);
+    const missing = desired.filter((n) => !states.some((s) => s.name === n));
+    console.log(`[${missing.length ? "FAIL" : "ok"}] Plane ${key}: ${p.identifier} (${p.id}) states=[${names}] issues=${issues.length}${missing.length ? " missing=" + missing.join(",") : ""}`);
+    if (missing.length) bad++;
+  }
+  return bad ? 1 : 0;
+}
+
+async function cmdPlaneBootstrap(flags) {
+  const apply = flags.apply === true;
+  const { client, planeCfg, workspace, workplaces, boards } = loadPlaneContext(flags);
+  const log = (m) => console.log(m);
+  const projects = {};
+  const statesByKey = {};
+  const labelAuto = {};
+  for (const [key, def] of Object.entries(planeCfg.projects || {})) {
+    const proj = await ensureProject(client, def, apply, log);
+    projects[key] = proj;
+    if (proj.id) {
+      statesByKey[key] = await ensureStates(client, proj, DESIRED_STATES[key] || [], apply, log);
+      labelAuto[key] = await ensureLabel(client, proj.id, planeCfg.labels?.auto || "factory-auto", apply, log);
+    }
+  }
+  const imp = await importTickets({
+    client,
+    workspace,
+    root: ROOT,
+    workplaces,
+    boards,
+    planeCfg,
+    projects,
+    statesByKey,
+    labelAuto,
+    apply,
+    log,
+  });
+  console.log(`[${apply ? "ok" : "dry"}] Plane bootstrap: проекты ${Object.keys(projects).join(",")}; тикеты создано=${imp.created}, пропущено=${imp.skipped}, всего=${imp.total}`);
+  return 0;
 }
 
 async function cmdDispatch(flags) {
@@ -656,7 +739,7 @@ async function cmdDispatch(flags) {
     return 1;
   }
   const ticket = String(flags.ticket).toUpperCase();
-  const { factory, workspace, dispatcher } = buildDispatcherContext(flags);
+  const { factory, workspace, dispatcher } = await buildDispatcherContext(flags);
   let phase = flags.phase;
   if (!phase) {
     const tf = join(workspace, "team", "tickets", `${ticket}.md`);
@@ -688,7 +771,7 @@ async function cmdIngest(flags) {
 }
 
 async function cmdServe(flags) {
-  const { factory, workspace, dispatcher } = buildDispatcherContext(flags);
+  const { factory, workspace, dispatcher } = await buildDispatcherContext(flags);
   const log = (m) => console.log(m);
   if (flags.once) {
     const res = await tickOnce({ dispatcher, workspace, factory, log });
@@ -726,6 +809,8 @@ else if (cmd === "sprints:check") code = cmdSprintsCheck(flags);
 else if (cmd === "ceremonies:check") code = cmdCeremoniesCheck(flags);
 else if (cmd === "refinement:check") code = cmdRefinementCheck(flags);
 else if (cmd === "refinement:board") code = cmdRefinementBoard(flags);
+else if (cmd === "plane:status") code = await cmdPlaneStatus(flags);
+else if (cmd === "plane:bootstrap") code = await cmdPlaneBootstrap(flags);
 else if (cmd === "workplaces:list") code = cmdWorkplacesList(flags);
 else if (cmd === "agents:install") code = await cmdAgentsInstall(flags);
 else if (cmd === "hire") code = await cmdHire(flags);
@@ -746,7 +831,7 @@ else if (cmd === "check") {
   const rf = cmdRefinementCheck(flags);
   code = code || w || b || e || c || bl || cr || sp || ce || rf;
 } else {
-  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | epics:check | backlog:check | backlog:list | backlog:plan | change-requests:check | sprints:check | ceremonies:check | refinement:check | refinement:board | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
+  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | epics:check | backlog:check | backlog:list | backlog:plan | change-requests:check | sprints:check | ceremonies:check | refinement:check | refinement:board | plane:status | plane:bootstrap | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
   code = 2;
 }
 if (code !== null && code !== undefined) process.exit(code);

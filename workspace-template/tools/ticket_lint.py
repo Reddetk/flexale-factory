@@ -18,7 +18,7 @@ from pathlib import Path
 
 COMMON = ["ticket", "type", "title", "state", "producer", "consumer", "owner", "created", "visibility"]
 STATES = {
-    "To Do", "In Progress", "In Review", "To Test", "Done",
+    "To Do", "In Progress", "In Dev", "In Review", "To Test", "In QA", "Blocked", "Done",
     "Open", "Verified", "Closed", "Reopened",
     "Draft", "Issued", "Accepted", "Disputed",
 }

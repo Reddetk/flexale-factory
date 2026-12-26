@@ -153,6 +153,7 @@ export class Dispatcher {
     sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
     log = () => {},
     boards = null,
+    planeBoard = null,
   }) {
     this.root = root;
     this.workspace = workspace;
@@ -160,6 +161,7 @@ export class Dispatcher {
     this.slotById = new Map(slots.map((s) => [s.id, s]));
     this.factory = factory;
     this.boards = boards;
+    this.planeBoard = planeBoard;
     this.client = client;
     this.gate = gate;
     this.sleep = sleep;
@@ -257,17 +259,31 @@ export class Dispatcher {
     const p = join(this.workspace, "team", "tickets", `${ticketId}.md`);
     return parseFrontMatter(readFileSync(p, "utf8")).fields.state || "";
   }
+  async currentState(ticketId) {
+    if (this.planeBoard) {
+      const st = await this.planeBoard.getTicketState(ticketId);
+      if (st) return st;
+    }
+    return this.ticketState(ticketId);
+  }
   setTicketState(ticketId, state) {
     const p = join(this.workspace, "team", "tickets", `${ticketId}.md`);
     writeFileSync(p, setFrontMatterField(readFileSync(p, "utf8"), "state", state), "utf8");
   }
-  restoreStateIfChanged(ticketId, expected, run) {
-    const now = this.ticketState(ticketId);
+  async applyState(ticketId, state) {
+    if (this.planeBoard) await this.planeBoard.setTicketState(ticketId, state);
+    this.setTicketState(ticketId, state);
+  }
+  async restoreStateIfChanged(ticketId, expected, run) {
+    const now = await this.currentState(ticketId);
     if (now !== expected) {
-      this.setTicketState(ticketId, expected);
+      await this.applyState(ticketId, expected);
       run.stateGuard = `state "${expected}" -> "${now}" возвращён: двигать тикет может только companion`;
       this.log(`[companion] ${ticketId}: ${run.stateGuard}`);
     }
+  }
+  async prepare() {
+    if (this.planeBoard) await this.planeBoard.sync();
   }
   allocatePlanRel() {
     const dir = join(this.workspace, "team", "plans");
@@ -518,7 +534,9 @@ export class Dispatcher {
     const run = this.readRun(ticketId);
     run.ticket = ticketId;
     run.phase = phase;
-    const initialState = this.ticketState(ticketId);
+    const initialState = await this.currentState(ticketId);
+    // локальный файл тикета — зеркало состояния Plane (нужен гейтам/линтеру)
+    if (this.ticketState(ticketId) !== initialState) this.setTicketState(ticketId, initialState);
     try {
       if (phase === "plan") await this.phasePlan(ticketId, ticketRel);
       else if (phase === "execute") await this.phaseExecute(ticketId, ticketRel);
@@ -529,7 +547,7 @@ export class Dispatcher {
       else this.gateOrThrow(ticketRel, "done");
 
       // исполнитель не двигает тикет: state, изменённый воркером, откатывается
-      this.restoreStateIfChanged(ticketId, initialState, run);
+      await this.restoreStateIfChanged(ticketId, initialState, run);
       // companion (проверяющий) дал pass на всех гейтах фазы -> только теперь тикет двигается дальше
       let board = null;
       try {
@@ -540,7 +558,7 @@ export class Dispatcher {
       const advanceMap = this.boards?.boards?.[board]?.advance || this.factory.advance || {};
       const target = advanceMap[phase];
       if (target) {
-        this.setTicketState(ticketId, target);
+        await this.applyState(ticketId, target);
         run.transitions = run.transitions || [];
         run.transitions.push({ from: initialState, to: target, by: "companion", phase, board, at: new Date().toISOString() });
         this.log(`[companion] ${ticketId}: ${initialState} -> ${target} (критерии подтверждены, board=${board || "?"})`);
@@ -550,7 +568,7 @@ export class Dispatcher {
       this.writeRun(run);
       return { ok: true, ticket: ticketId, phase };
     } catch (e) {
-      this.restoreStateIfChanged(ticketId, initialState, run);
+      await this.restoreStateIfChanged(ticketId, initialState, run);
       run.phases = run.phases || {};
       run.phases[phase] = { status: "blocked", at: new Date().toISOString(), error: e.message };
       this.writeRun(run);

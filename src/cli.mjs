@@ -14,6 +14,7 @@ import { validateChangeRequests } from "./change-requests.mjs";
 import { validateSprintTypes, validateSprints } from "./sprints.mjs";
 import { validateCeremonies } from "./ceremonies.mjs";
 import { validateRefinement, refinementBoard } from "./refinement.mjs";
+import { startBoardServer } from "./board.mjs";
 import { initWorkspace, checkWorkspace } from "./workspace.mjs";
 import { Dispatcher, phaseForState, parseFrontMatter } from "./dispatch.mjs";
 import { ingestInbox, tickOnce, startServer } from "./runner.mjs";
@@ -704,6 +705,18 @@ async function cmdServe(flags) {
   return null;
 }
 
+async function cmdBoard(flags) {
+  const factory = loadJsonFile(resolve(flags.factory || join(ROOT, "config", "factory.json")));
+  const workspace = resolve(ROOT, flags.workspace || process.env.FACTORY_WORKSPACE || factory.workspace);
+  const host = String(flags.host || "127.0.0.1");
+  const port = Number(flags.port || 4320);
+  const server = startBoardServer({ root: ROOT, workspace, port, host });
+  await new Promise((r) => server.on("listening", r));
+  console.log(`[board] http://${host}:${port}  (workspace: ${workspace})`);
+  await new Promise((r) => server.on("close", r));
+  return null;
+}
+
 const { positional, flags } = parseArgs(process.argv.slice(2));
 const cmd = positional[0] || "check";
 let code = 0;
@@ -733,6 +746,7 @@ else if (cmd === "teach:check") code = await cmdTeachCheck(flags);
 else if (cmd === "ingest") code = await cmdIngest(flags);
 else if (cmd === "dispatch") code = await cmdDispatch(flags);
 else if (cmd === "serve") code = await cmdServe(flags);
+else if (cmd === "board") code = await cmdBoard(flags);
 else if (cmd === "check") {
   code = cmdModelsCheck(flags);
   const w = cmdWorkplacesCheck(flags);
@@ -746,7 +760,7 @@ else if (cmd === "check") {
   const rf = cmdRefinementCheck(flags);
   code = code || w || b || e || c || bl || cr || sp || ce || rf;
 } else {
-  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | epics:check | backlog:check | backlog:list | backlog:plan | change-requests:check | sprints:check | ceremonies:check | refinement:check | refinement:board | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
+  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | epics:check | backlog:check | backlog:list | backlog:plan | change-requests:check | sprints:check | ceremonies:check | refinement:check | refinement:board | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve | board");
   code = 2;
 }
 if (code !== null && code !== undefined) process.exit(code);

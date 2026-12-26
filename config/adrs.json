@@ -1,4 +1,18 @@
 {
   "$comment": "Реестр ADR (Architecture Decision Records). Процесс — docs/ARCHITECTS-ADR.md. Поля записи: id ADR-NNNN, title, status Proposed|Accepted|Rejected|Superseded, date YYYY-MM-DD, ticket T-NNNN|null, author/reviewer (слоты architect-solution/architect-review), principles [P-NN из team/adr/PRINCIPLES.md], doc team/adr/ADR-NNNN.md, supersedes/superseded_by. Валидация: adrs:check (в make check).",
-  "adrs": []
+  "adrs": [
+    {
+      "id": "ADR-0001",
+      "title": "Plane: один проект FACTORY, webhook-диспетчер и ADR-реестр",
+      "status": "Accepted",
+      "date": "2026-12-27",
+      "ticket": null,
+      "author": "architect-solution",
+      "reviewer": "architect-review",
+      "principles": ["P-01", "P-05", "P-06"],
+      "doc": "team/adr/ADR-0001.md",
+      "supersedes": null,
+      "superseded_by": null
+    }
+  ]
 }

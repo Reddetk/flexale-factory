@@ -11,6 +11,7 @@ import { validateEpics } from "./epics.mjs";
 import { validateCriteria } from "./criteria.mjs";
 import { validateAdrs } from "./adr.mjs";
 import { validateDocsConfig, validateProjectDocs } from "./docs.mjs";
+import { publishDocs, renderHomeDoc } from "./docs-sync.mjs";
 import { PlanePagesClient, planePagesConfigFromEnv } from "./plane-pages.mjs";
 import { validateBacklog, scoreItem, planSprint } from "./backlog.mjs";
 import { validateChangeRequests } from "./change-requests.mjs";
@@ -319,6 +320,49 @@ function cmdAdrsCheck(flags) {
   return res.ok ? 0 : 1;
 }
 
+async function cmdDocsPublish(flags) {
+  const { client: planeClient, planeCfg, workspace } = loadPlaneContext(flags);
+  const cfg = loadJsonFile(resolve(flags.docs || join(ROOT, "config", "docs.json")));
+  const v = validateDocsConfig(cfg);
+  if (!v.ok) {
+    for (const e of v.errors) console.log(`[FAIL] ${e}`);
+    return 1;
+  }
+  let projectId = flags["project-id"] || "";
+  const mapPath = join(ROOT, "state", "plane-tickets.json");
+  if (!projectId && existsSync(mapPath) && flags.ticket) {
+    const mapping = JSON.parse(readFileSync(mapPath, "utf8"));
+    projectId = mapping.tickets?.[String(flags.ticket).toUpperCase()]?.projectId || "";
+  }
+  if (!projectId) projectId = (flags.projectId || "").trim();
+  if (!projectId && flags.home) {
+    const projects = await planeClient.listProjects();
+    projectId = projects.find((p) => p.identifier === (planeCfg.project?.identifier || "FACTORY"))?.id || "";
+  }
+  if (flags.apply !== true) {
+    console.log(`[dry] docs:publish: projectId=${projectId || "?"}; tickets=${flags.ticket || "—"}; adrs=${flags.adr || "—"}; home=${flags.home ? "да" : "нет"}; добавь --apply`);
+    return 0;
+  }
+  if (!projectId) {
+    console.log("[FAIL] не найден projectId (нужен --ticket из mapping или --project-id)");
+    return 1;
+  }
+  try {
+    const res = await publishDocs({
+      workspace,
+      projectId,
+      tickets: flags.ticket ? [String(flags.ticket).toUpperCase()] : [],
+      adrs: flags.adr ? [String(flags.adr).toUpperCase()] : [],
+      home: flags.home ? renderHomeDoc(planeCfg.project?.name || "Factory") : null,
+    });
+    for (const p of res.published) console.log(`[docs] ${p.kind} ${p.name} -> ${p.id}${p.created ? " (создана)" : " (обновлена)"}`);
+    return 0;
+  } catch (e) {
+    console.log(`[FAIL] docs:publish: ${e.message}`);
+    return 1;
+  }
+}
+
 async function cmdDocsCheck(flags) {
   const cfg = loadJsonFile(resolve(flags.docs || join(ROOT, "config", "docs.json")));
   const res = validateDocsConfig(cfg);
@@ -326,22 +370,35 @@ async function cmdDocsCheck(flags) {
   let liveProjects = 0;
   if (flags.live === true) {
     const projectsDir = join(ROOT, "state", "projects");
+    const targets = new Map();
     if (existsSync(projectsDir)) {
+      for (const f of readdirSync(projectsDir).filter((x) => x.endsWith(".json"))) {
+        const st = loadJsonFile(join(projectsDir, f));
+        if (st?.plane?.projectId) targets.set(st.plane.projectId, st.identifier || f);
+      }
+    }
+    const mapPath = join(ROOT, "state", "plane-tickets.json");
+    if (existsSync(mapPath)) {
+      const mapping = loadJsonFile(mapPath);
+      const planeCfg = loadJsonFile(resolve(flags.plane || join(ROOT, "config", "plane.json")));
+      for (const m of Object.values(mapping.tickets || {})) {
+        if (m?.projectId) targets.set(m.projectId, planeCfg.project?.identifier || "FACTORY");
+      }
+    }
+    if (targets.size) {
       const baseCfg = planePagesConfigFromEnv(process.env);
       if (!baseCfg.email || !baseCfg.password) errors.push("docs --live: PLANE_ADMIN_EMAIL/PLANE_ADMIN_PASSWORD не заданы");
       else {
         let client = null;
-        for (const f of readdirSync(projectsDir).filter((x) => x.endsWith(".json"))) {
-          const st = loadJsonFile(join(projectsDir, f));
-          if (!st?.plane?.projectId) continue;
+        for (const [projectId, label] of targets) {
           liveProjects++;
           try {
             if (!client) client = await new PlanePagesClient(baseCfg).login();
-            const pages = await client.listPages(st.plane.projectId);
+            const pages = await client.listPages(projectId);
             const projectCheck = validateProjectDocs(pages, cfg);
-            errors.push(...projectCheck.errors.map((e) => `${st.identifier || f}: ${e}`));
+            errors.push(...projectCheck.errors.map((e) => `${label}: ${e}`));
           } catch (e) {
-            errors.push(`${st.identifier || f}: docs live ошибка: ${e.message}`);
+            errors.push(`${label}: docs live ошибка: ${e.message}`);
           }
         }
       }
@@ -977,6 +1034,7 @@ else if (cmd === "epics:check") code = cmdEpicsCheck(flags);
 else if (cmd === "criteria:check") code = cmdCriteriaCheck(flags);
 else if (cmd === "adrs:check") code = cmdAdrsCheck(flags);
 else if (cmd === "docs:check") code = await cmdDocsCheck(flags);
+else if (cmd === "docs:publish") code = await cmdDocsPublish(flags);
 else if (cmd === "backlog:check") code = cmdBacklogCheck(flags);
 else if (cmd === "backlog:list") code = cmdBacklogList(flags);
 else if (cmd === "backlog:plan") code = cmdBacklogPlan(flags);

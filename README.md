@@ -122,8 +122,20 @@ make test            # unit-тесты (Node >= 22)
 - `src/cli.mjs`, `src/hire.mjs`, `src/runner.mjs`, `src/dispatch.mjs` — проверки/найм/Teach,
   dispatcher фаз (`plan → execute → accept → close`), HTTP `/health`, `/dispatch`, `/hooks/plane`,
   `/hooks/gitlab`, stateGuard (воркер не меняет state тикета), companion-переходы.
-- `src/gitlab.mjs` — GitLab MR webhook: open/reopen → `In Review` + advisory `FACTORY-REVIEW`,
-  merge → `In QA`, close без merge → `In Dev` (unit-тесты; live GitLab не настроен).
+- `src/gitlab.mjs` + `POST /hooks/gitlab` + `src/gitlab-poll.mjs` — **GitLab MR-поток**: live
+  проект `gitlab.com/igar.makhnach/flexale-factory` (project access token в gitignored `.env`);
+  poller каждые 15 с (`GITLAB_BASE_URL`/`GITLAB_PROJECT_ID`/`GITLAB_TOKEN`) применяет MR open →
+  `In Review`, close → `In Dev`, merge → `In QA`; webhook `/hooks/gitlab` поддерживается как
+  fallback/для self-hosted GitLab. Live-проверка 2026-12-27: MR !1 open→In Review, close→In Dev;
+  MR !2 open→In Review, merge→In QA на `T-0232` (`dispatch: manual`, без запуска агентов).
+  Агенты сами ветки/MR пока не создают (нужен отдельный шаг/команда).
+- `src/docs-sync.mjs`: `diff`-docs — `docs:publish [--apply] --home --ticket T-NNNN --adr ADR-NNNN`
+  публикует/обновляет тикет (+план) и ADR в Plane Project Pages; `docs:check --live` проверяет
+  Home и страницы для всех проектов из `state/projects` и mapping; `Dispatcher` при
+  `factory.docsSync=true` обновляет страницу тикета после успешной фазы. **DoR R-08** добавлен.
+- `node src/cli.mjs staff:ensure --apply` (`make staff-ensure`): нанимает/переиспользует все 35
+  слотов, создаёт scaffold `SKILL.md` при отсутствии и активирует (`Teach`); live: **35/35 active**.
+  `project:init` также активирует 10 стартовых сессий (scaffold + Teach) вместо `initialized`.
 - `scripts/start-factory.mjs`, `scripts/install-autostart.ps1` — подъём локального контура и
   автозапуск после перезагрузки Windows.
 - `workspace-template/` — протокол, `dor.md`, `dod.md`, фреймы (включая `architect.md`),

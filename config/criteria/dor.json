@@ -14,6 +14,7 @@
     { "id": "R-04", "check": "План готов к спринту и проверен слепым companion (модель ≠ автор)", "proof": "protocol_gate.py --stage plan" },
     { "id": "R-05", "check": "Декомпозиция: каждый шаг → наблюдаемый критерий и команда проверки; проверено companion", "proof": "protocol_gate.py --stage decompose" },
     { "id": "R-06", "check": "Профильный skill назван; гейты не block; WIP не превышен", "proof": "шапка плана (skill), gates тикета" },
-    { "id": "R-07", "check": "Архитектурно значимый элемент проверен architect (принципы/границы/паттерны); при триггере есть принятый ADR-NNNN (status=Accepted), он указан в тикете/плане и не нарушает ARCHITECTURE-PRINCIPLES", "proof": "config/adrs.json (status=Accepted) + team/adr/ADR-NNNN.md + ревью architect-review" }
+    { "id": "R-07", "check": "Архитектурно значимый элемент проверен architect (принципы/границы/паттерны); при триггере есть принятый ADR-NNNN (status=Accepted), он указан в тикете/плане и не нарушает ARCHITECTURE-PRINCIPLES", "proof": "config/adrs.json (status=Accepted) + team/adr/ADR-NNNN.md + ревью architect-review" },
+    { "id": "R-08", "check": "Документация проекта опубликована в Plane Project Pages: Home + страница тикета/ADR актуальна (docs:publish), docs:check --live зелёный", "proof": "node src/cli.mjs docs:check --live + docs:publish" }
   ]
 }

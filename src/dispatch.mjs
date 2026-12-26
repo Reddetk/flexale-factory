@@ -597,6 +597,23 @@ export class Dispatcher {
       run.phases = run.phases || {};
       run.phases[phase] = { status: "done", at: new Date().toISOString() };
       this.writeRun(run);
+      // Документация проекта: публикуем страницу тикета/плана в Plane Project Pages (если включено).
+      if (this.factory.docsSync === true) {
+        try {
+          const mapPath = join(this.root, "state", "plane-tickets.json");
+          if (existsSync(mapPath)) {
+            const m = JSON.parse(readFileSync(mapPath, "utf8")).tickets?.[ticketId];
+            if (m?.projectId) {
+              const { publishDocs } = await import("./docs-sync.mjs");
+              const { planePagesConfigFromEnv } = await import("./plane-pages.mjs");
+              const r = await publishDocs({ workspace: this.workspace, projectId: m.projectId, tickets: [ticketId], pagesCfg: planePagesConfigFromEnv(process.env) });
+              this.log(`[docs] ${ticketId}: страница Project Pages обновлена (${r.published[0]?.id || "?"})`);
+            }
+          }
+        } catch (e) {
+          this.log(`[docs] ${ticketId}: публикация не удалась (${e.message})`);
+        }
+      }
       return { ok: true, ticket: ticketId, phase };
     } catch (e) {
       await this.restoreStateIfChanged(ticketId, initialState, run);

@@ -40,6 +40,7 @@
   },
   "qaSlot": "qa-manual-explorer-1",
   "dodSlot": "dod-agent-dod-criteria",
+  "docsSync": true,
   "planeWebhookPath": "/hooks/plane",
   "planeWebhookSecret": "",
   "planePollMs": 300000,

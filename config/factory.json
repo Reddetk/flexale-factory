@@ -16,14 +16,16 @@
   },
   "inboxDir": "inbox",
   "stateToPhase": {
-    "In Progress": "build",
-    "To Test": "accept",
+    "In Dev": "build",
+    "In QA": "accept",
     "Done": "close"
   },
   "advance": {
-    "build": "To Test",
+    "build": "In Review",
     "accept": "Done"
   },
+  "gitlabWebhookPath": "/hooks/gitlab",
+  "gitlabWebhookSecretEnv": "GITLAB_WEBHOOK_SECRET",
   "verifiers": {
     "plan": "verifier-plan-critic",
     "decompose": "verifier-decompose-critic",

@@ -7,14 +7,26 @@
       "states": ["To Do", "In Progress", "In Review", "Done"],
       "stateToPhase": { "In Progress": "build", "Done": "close" },
       "advance": { "build": "Done" },
+      "transitions": {
+        "To Do": ["In Progress", "Done"],
+        "In Progress": ["In Review", "Done"],
+        "In Review": ["In Progress", "Done"]
+      },
       "positions": ["discovery-researcher", "product-manager", "business-analyst", "system-analyst", "devops"]
     },
     "sprint": {
       "title": "Sprint conveyor",
       "purpose": "Производственный конвейер по спринтам: дизайн, QA, frontend, backend, assurance. Работа идёт спринтами из эпик-матрицы.",
-      "states": ["To Do", "In Progress", "In Review", "To Test", "Done"],
-      "stateToPhase": { "In Progress": "build", "To Test": "accept", "Done": "close" },
-      "advance": { "build": "To Test", "accept": "Done" },
+      "states": ["To Do", "In Dev", "In Review", "In QA", "Blocked", "Done"],
+      "stateToPhase": { "In Dev": "build", "In QA": "accept", "Done": "close" },
+      "advance": { "build": "In Review", "accept": "Done" },
+      "transitions": {
+        "To Do": ["In Dev", "Blocked"],
+        "In Dev": ["In Review", "Blocked"],
+        "In Review": ["In QA", "In Dev", "Blocked"],
+        "In QA": ["Done", "In Dev", "Blocked"],
+        "Blocked": ["In Dev", "In Review", "In QA"]
+      },
       "phases": ["Sprint Planning", "Sprint Teach", "Execution", "Sprint Review", "Retrospective", "Closed"],
       "positions": [
         "ux-designer",

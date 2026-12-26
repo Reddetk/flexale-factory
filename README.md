@@ -7,7 +7,8 @@
 - `config/models.json` — **фасад моделей**: алиасы. Имена алиасов задаёт пользователь: можно использовать `llm:<tier>:<caps>` (`tier ∈ free|low|mid|high`, `caps` из `text, cv, pdf, audio, video, tools`), а можно завести своё имя с `capability` и цепочкой/назначением. `assignments` — ручное назначение конкретной LLM на алиас (перекрывает цепочку). Должности ссылаются только на имя алиаса, сырой `provider/model` в `workplaces.json` не пишется. Резолвер сверяет с живым каталогом `opencode api get /api/model`.
 - `config/boards.json` — **две доски**:
   - **Kanban** — только обеспечивающие роли: `discovery-researcher`, `product-manager`, `business-analyst`, `system-analyst`, `devops`; непрерывный поток, визуализирует занятость производственных сил; состояния `To Do → In Progress → In Review → Done`.
-  - **Sprint conveyor** — производственные роли: дизайн (`ux`, `brand`, `ui`), `qa`, `frontend-dev`, `backend-dev`, assurance (`dod-agent`, `verifier`, `vision-verifier`); состояния `To Do → In Progress → In Review → To Test → Done`; фазы спринта `Sprint Planning → Sprint Teach → Execution → Sprint Review → Retrospective → Closed`. Тикет спринт-роли без `sprint: S-NN` диспетчер не берёт.
+  - **Sprint conveyor** — производственные роли: дизайн (`ux`, `brand`, `ui`), `qa`, `frontend-dev`, `backend-dev`, assurance (`dod-agent`, `verifier`, `vision-verifier`); рабочий процесс: `To Do → In Dev → In Review → In QA → Done` (+ `Blocked`), ветки `In Review → In Dev` (правки по ревью) и `In QA → In Dev` (баг); фазы спринта `Sprint Planning → Sprint Teach → Execution → Sprint Review → Retrospective → Closed`. Тикет спринт-роли без `sprint: S-NN` диспетчер не берёт.
+  - Ветки подтверждены практиками (Jira workflow guides / Atlassian community, 2026-12-26): код-ревью и QA — отдельные состояния, возврат в разработку из обоих; `Done` только после QA.
 - `config/epics.json` — **эпик-матрица**: эпик → user stories (As/I want/So that + Given-When-Then AC) → `role` + `area` (слот) + `sprint` + `tickets`; проверка `epics:check`. Sprint Planning выбирает stories с `sprint: null` и распределяет по спринтам.
 - `deploy/docmost/` — локальный аналог Confluence: **Docmost** (AGPL-3.0, 22.7k★, активен; compose + .env.example + README). Wiki.js (AGPL-3.0) / BookStack (MIT) — альтернативы.
 - `config/workplaces.json` — **штатное расписание и рабочие места**: отделы, позиции, специализации, `board`, фрейм, алиас модели, MCP, shell, скилы, обязательный Teach. `tools_denied: true` — слепой проверяющий без MCP/shell. `conveyors` — порядок дизайн-конвейера. `discovery-researcher` настроен на Science/Forbes/Nature/MIT TR/HBR через `browse` (профиль пользователя) и `open-notebook`.
@@ -40,6 +41,12 @@ node src/cli.mjs dispatch --ticket T-0230 --phase plan|execute|accept|close
 node src/cli.mjs serve                                # HTTP :4310 + inbox + тик каждые 2 с
 npm test                  # unit-тесты
 ```
+
+- `src/gitlab.mjs` + `POST /hooks/gitlab` — GitLab webhook (`Merge Request Hook`, заголовок `X-Gitlab-Token` → env `GITLAB_WEBHOOK_SECRET`):
+  - MR open/reopen (ветка/название содержит `T-NNNN`) → тикет `In Dev → In Review`; коллегам той же должности (сессии с суффиксом `-<position>`) уходит `FACTORY-REVIEW` — ревью «между делом», ответ `approve|changes`;
+  - MR merge → `In Review → In QA` → тик диспетчера запускает QA-приёмку;
+  - MR close без merge → `In Review → In Dev`;
+  - «болванчик» (companion-верификаторы) проверяет план/декомпозицию/шаги до MR; финальное добро на MR дают коллеги в GitLab (approval rules GitLab docs).
 
 Триггеры и переходы: человек/Plane двигает карточку в `In Progress` → фаза `build` (план → слепые проверки → выполнение шагов → проверки шагов) → если **companion** (проверяющие) подтвердил критерии, только тогда тикет двигается в `To Test`; `To Test` → фаза `accept` (QA заполняет evidence) → companion подтвердил DoD → `Done`. Воркер не двигает тикет: если он изменил `state`, диспетчер откатывает; агенты (`in_progress`-статус) сами статусы на доске не меняют. Названия сессий — английское животное + должность: `fox-verifier`, `owl-verifier`, `wolf-qa`, `lynx-backend-dev`, `otter-backend-dev`.
 

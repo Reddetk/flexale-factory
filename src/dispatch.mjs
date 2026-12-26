@@ -127,8 +127,8 @@ export function runGateCmd(workspace, ticketRel, stage) {
 export function phaseForState(state, map = {}) {
   const s = String(state || "").trim().toLowerCase();
   const defaults = {
-    "in progress": "build",
-    "to test": "accept",
+    "in dev": "build",
+    "in qa": "accept",
     done: "close",
   };
   const table = { ...defaults, ...map };

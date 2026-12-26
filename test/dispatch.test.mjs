@@ -29,8 +29,9 @@ test("front matter helpers and JSON extraction", () => {
   const p = appendVerdict("# plan\n", { stage: "plan", verdict: "pass", verifier_model: "m" });
   assert.match(p, /```json/);
   assert.equal(phaseForState("In Review"), null);
-  assert.equal(phaseForState("In Progress"), "build");
-  assert.equal(phaseForState("To Test"), "accept");
+  assert.equal(phaseForState("In Dev"), "build");
+  assert.equal(phaseForState("In QA"), "accept");
+  assert.equal(phaseForState("In Progress"), null);
   assert.equal(phaseForState("To Do"), null);
 });
 
@@ -44,7 +45,7 @@ function makeFixture() {
     "ticket: T-9001",
     "type: task",
     "title: Тест",
-    "state: In Progress",
+    "state: In Dev",
     "producer: po",
     "consumer: dev",
     "owner: developer",
@@ -78,8 +79,8 @@ function makeFixture() {
     stateDir: "state",
     verifiers: { plan: "verifier-plan-critic", decompose: "verifier-decompose-critic", step: "verifier-step-critic" },
     qaSlot: "qa-manual-explorer-1",
-    stateToPhase: { "In Progress": "build", "To Test": "accept", Done: "close" },
-    advance: { build: "To Test", accept: "Done" },
+    stateToPhase: { "In Dev": "build", "In QA": "accept", Done: "close" },
+    advance: { build: "In Review", accept: "Done" },
   };
   return { dir, ticketText, slots, factory };
 }
@@ -193,8 +194,8 @@ test("dispatcher runs plan -> execute -> accept; state is never modified by disp
     assert.equal(r2.ok, true);
     const ticketAbs = join(fx.dir, "team", "tickets", "T-9001.md");
     // воркер не двигал state; теперь человек/доска переводит в To Test -> фаза accept
-    assert.equal(parseFrontMatter(readFileSync(ticketAbs, "utf8")).fields.state, "In Progress");
-    writeFileSync(ticketAbs, setFrontMatterField(readFileSync(ticketAbs, "utf8"), "state", "To Test"), "utf8");
+    assert.equal(parseFrontMatter(readFileSync(ticketAbs, "utf8")).fields.state, "In Dev");
+    writeFileSync(ticketAbs, setFrontMatterField(readFileSync(ticketAbs, "utf8"), "state", "In QA"), "utf8");
     const r3 = await d.runPhase("T-9001", "accept");
     assert.equal(r3.ok, true);
     // companion подтвердил критерии -> To Test -> Done

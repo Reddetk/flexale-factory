@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseFrontMatter, phaseForState, setFrontMatterField } from "./dispatch.mjs";
+import { verifyGitlabToken, parseGitlabMrEvent, mrEventTransition, colleagueSlots, reviewPrompt } from "./gitlab.mjs";
 
 const TICKET_RE = /T-\d{4}/;
 
@@ -110,6 +111,29 @@ export function planeEventToDispatch(payload, factory, headers = {}) {
   return { ticket, phase };
 }
 
+async function notifyPeerReviewers({ dispatcher, evt, log }) {
+  try {
+    const tf = join(dispatcher.workspace, "team", "tickets", `${evt.ticket}.md`);
+    if (!existsSync(tf)) return;
+    const fm = parseFrontMatter(readFileSync(tf, "utf8")).fields;
+    const slot = dispatcher.resolveWorkerSlot(fm);
+    const colleagues = colleagueSlots(dispatcher.slots, slot.id);
+    const sent = [];
+    for (const col of colleagues) {
+      try {
+        const st = dispatcher.requireActiveSlot(col.id);
+        await dispatcher.client.prompt(st.sessionID, reviewPrompt(evt, col));
+        sent.push(col.id);
+      } catch (e) {
+        log(`[gitlab] ${evt.ticket}: коллега ${col.id} не может ревьюить (${e.message})`);
+      }
+    }
+    log(`[gitlab] ${evt.ticket}: запрос ревью отправлен: ${sent.join(", ") || "нет активных коллег"}`);
+  } catch (e) {
+    log(`[gitlab] ${evt.ticket}: ошибка рассылки ревью: ${e.message}`);
+  }
+}
+
 export function verifyPlaneSignature(rawBody, headerSig, secret) {
   if (!secret) return true;
   if (!headerSig) return false;
@@ -173,6 +197,47 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
             .catch((e) => log(`[webhook] ${ev.ticket} ${ev.phase}: FAIL ${e.message}`))
             .finally(() => busy.delete(ev.ticket));
         }
+        return;
+      }
+      if (req.method === "POST" && url.pathname === (factory.gitlabWebhookPath || "/hooks/gitlab")) {
+        const raw = await readBody(req);
+        const secretEnv = factory.gitlabWebhookSecretEnv || "GITLAB_WEBHOOK_SECRET";
+        const secret = factory.gitlabWebhookSecret || process.env[secretEnv] || "";
+        if (secret && !verifyGitlabToken(req.headers["x-gitlab-token"], secret)) {
+          return send(401, { error: "bad gitlab token" });
+        }
+        let payload;
+        try {
+          payload = JSON.parse(raw || "{}");
+        } catch {
+          return send(400, { error: "bad json" });
+        }
+        const evt = parseGitlabMrEvent(req.headers, payload);
+        if (!evt) return send(422, { error: "не найден Merge Request Hook или T-NNNN в MR" });
+        const tr = mrEventTransition(evt);
+        if (!tr) return send(202, { accepted: true, ignored: true, reason: `событие ${evt.action}/${evt.state} не меняет state` });
+        const tf = join(workspace, "team", "tickets", `${evt.ticket}.md`);
+        if (!existsSync(tf)) return send(404, { error: `нет тикета ${evt.ticket}` });
+        const current = dispatcher.ticketState(evt.ticket);
+        if (!tr.from.includes(current)) {
+          return send(200, { accepted: true, ignored: true, reason: `state ${current} не в ${tr.from.join("/")}` });
+        }
+        dispatcher.setTicketState(evt.ticket, tr.to);
+        const run = dispatcher.readRun(evt.ticket);
+        run.transitions = run.transitions || [];
+        run.transitions.push({
+          from: current,
+          to: tr.to,
+          by: "gitlab",
+          event: tr.event,
+          mr_iid: evt.mrIid,
+          url: evt.url,
+          at: new Date().toISOString(),
+        });
+        dispatcher.writeRun(run);
+        log(`[gitlab] ${evt.ticket}: MR !${evt.mrIid} ${tr.event}: ${current} -> ${tr.to}`);
+        send(200, { accepted: true, ticket: evt.ticket, from: current, to: tr.to, event: tr.event });
+        if (tr.event === "open") notifyPeerReviewers({ dispatcher, evt, log }).catch(() => {});
         return;
       }
       send(404, { error: "not found" });

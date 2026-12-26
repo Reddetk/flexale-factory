@@ -35,7 +35,6 @@ make hire-dry             # dry-run найма по снимку
 make check-live           # live: OpenCode каталог + MCP + workspace
 make hire                 # живой найм (WORKSPACE=../Diplom)
 make serve                # диспетчер + вебхуки (:4310)
-make board                # локальная борда тикетов + документация (:4320)
 make dispatch T=T-0230 PHASE=build   # одна фаза вручную
 make catalog-snapshot     # обновить config/catalog.snapshot.json
 ```

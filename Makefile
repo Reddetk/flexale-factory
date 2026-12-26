@@ -4,10 +4,9 @@ NODE ?= node
 WORKSPACE ?= workspace
 SNAPSHOT ?= config/catalog.snapshot.json
 PORT ?= 4310
-BOARD_PORT ?= 4320
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor check check-offline check-live test workspace-init workspace-check hire-dry hire catalog-snapshot serve dispatch ingest clean board
+.PHONY: help doctor check check-offline check-live test workspace-init workspace-check hire-dry hire catalog-snapshot serve dispatch ingest clean
 
 help:
 	@echo "Flexale factory targets:"
@@ -20,7 +19,6 @@ help:
 	@echo "  make check-live       live-проверка: каталог OpenCode + MCP"
 	@echo "  make hire             живой найм (нужен сервер OpenCode)"
 	@echo "  make serve            диспетчер + вебхуки на :$(PORT)"
-	@echo "  make board            локальная борда тикетов + документация на :$(BOARD_PORT)"
 	@echo "  make dispatch T=T-0230 PHASE=build"
 	@echo "  make catalog-snapshot обновить $(SNAPSHOT) из живого OpenCode"
 	@echo "  make clean            удалить $(WORKSPACE)"
@@ -76,9 +74,6 @@ catalog-snapshot:
 
 serve:
 	$(NODE) src/cli.mjs serve --workspace "$(WORKSPACE)" --port $(PORT)
-
-board:
-	$(NODE) src/cli.mjs board --workspace "$(WORKSPACE)" --port $(BOARD_PORT)
 
 dispatch:
 	$(NODE) src/cli.mjs dispatch --ticket "$(T)" --phase "$(PHASE)" --workspace "$(WORKSPACE)"

@@ -9,6 +9,7 @@ import { OpenCodeClient, loadGlobalDenyRules } from "./opencode.mjs";
 import { validateBoards } from "./boards.mjs";
 import { validateEpics } from "./epics.mjs";
 import { validateCriteria } from "./criteria.mjs";
+import { validateAdrs } from "./adr.mjs";
 import { validateBacklog, scoreItem, planSprint } from "./backlog.mjs";
 import { validateChangeRequests } from "./change-requests.mjs";
 import { validateSprintTypes, validateSprints } from "./sprints.mjs";
@@ -300,6 +301,17 @@ function cmdCriteriaCheck(flags) {
   const res = validateCriteria(dor, dod, workplaces);
   console.log(
     `[${res.ok ? "ok" : "FAIL"}] критерии: DoR ${res.stats.dorItems} п. (owner=${res.stats.dorOwner}, gates=${res.stats.dorGates.join("/")}) и DoD ${res.stats.dodItems} п. (owner=${res.stats.dodOwner}, gates=${res.stats.dodGates.join("/")}) — 2 отдельные сущности`,
+  );
+  for (const e of res.errors) console.log(`[FAIL] ${e}`);
+  return res.ok ? 0 : 1;
+}
+
+function cmdAdrsCheck(flags) {
+  const adrs = loadJsonFile(resolve(flags.adrs || join(ROOT, "config", "adrs.json")));
+  const workplaces = loadJsonFile(workplacesConfigPath(flags));
+  const res = validateAdrs(adrs, workplaces);
+  console.log(
+    `[${res.ok ? "ok" : "FAIL"}] ADR: всего ${res.stats.total}, Accepted ${res.stats.accepted ?? 0}, Proposed ${res.stats.proposed ?? 0}, Superseded ${res.stats.superseded ?? 0}`,
   );
   for (const e of res.errors) console.log(`[FAIL] ${e}`);
   return res.ok ? 0 : 1;
@@ -842,6 +854,7 @@ else if (cmd === "workplaces:check") code = cmdWorkplacesCheck(flags);
 else if (cmd === "boards:check") code = cmdBoardsCheck(flags);
 else if (cmd === "epics:check") code = cmdEpicsCheck(flags);
 else if (cmd === "criteria:check") code = cmdCriteriaCheck(flags);
+else if (cmd === "adrs:check") code = cmdAdrsCheck(flags);
 else if (cmd === "backlog:check") code = cmdBacklogCheck(flags);
 else if (cmd === "backlog:list") code = cmdBacklogList(flags);
 else if (cmd === "backlog:plan") code = cmdBacklogPlan(flags);
@@ -873,7 +886,7 @@ else if (cmd === "check") {
   const rf = cmdRefinementCheck(flags);
   code = code || w || b || e || c || bl || cr || sp || ce || rf;
 } else {
-  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | epics:check | backlog:check | backlog:list | backlog:plan | change-requests:check | sprints:check | ceremonies:check | refinement:check | refinement:board | plane:status | plane:bootstrap | project:init | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
+  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | adrs:check | epics:check | backlog:check | backlog:list | backlog:plan | change-requests:check | sprints:check | ceremonies:check | refinement:check | refinement:board | plane:status | plane:bootstrap | project:init | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
   code = 2;
 }
 if (code !== null && code !== undefined) process.exit(code);

@@ -1,0 +1,4 @@
+{
+  "$comment": "Реестр ADR (Architecture Decision Records). Процесс — docs/ARCHITECTS-ADR.md. Поля записи: id ADR-NNNN, title, status Proposed|Accepted|Rejected|Superseded, date YYYY-MM-DD, ticket T-NNNN|null, author/reviewer (слоты architect-solution/architect-review), principles [P-NN из team/adr/PRINCIPLES.md], doc team/adr/ADR-NNNN.md, supersedes/superseded_by. Валидация: adrs:check (в make check).",
+  "adrs": []
+}

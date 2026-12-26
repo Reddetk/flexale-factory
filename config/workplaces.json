@@ -154,6 +154,44 @@
       }
     },
     {
+      "id": "architect",
+      "department": "product",
+      "board": "kanban",
+      "count": 2,
+      "specializations": [
+        "solution",
+        "review"
+      ],
+      "frame": "team/frames/architect.md",
+      "model": "llm:mid:text+tools",
+      "mcp": [
+        "drawio",
+        "open-notebook",
+        "browse",
+        "github"
+      ],
+      "shell": [
+        "python tools/ticket_lint.py *",
+        "python tools/protocol_gate.py *",
+        "git diff *",
+        "git log *"
+      ],
+      "skills": [
+        "architecture-decisions",
+        "system-design"
+      ],
+      "teach": {
+        "enabled": true,
+        "sources": [
+          "ADR (Nygard, 2011)",
+          "C4 model",
+          "ISO/IEC/IEEE 42010",
+          "ISO/IEC 25010",
+          "arc42"
+        ]
+      }
+    },
+    {
       "id": "ux-designer",
       "department": "design",
       "board": "sprint",

@@ -7,11 +7,13 @@ export const REQUIRED_FILES = [
   "team/dod.md",
   "team/dor-dod.md",
   "team/templates/plan.md",
+  "team/adr/PRINCIPLES.md",
+  "team/adr/ADR-0000-template.md",
   "tools/protocol_gate.py",
   "tools/ticket_lint.py",
   "tools/plan_lint.py",
 ];
-export const REQUIRED_DIRS = ["team/tickets", "team/plans", "team/frames"];
+export const REQUIRED_DIRS = ["team/tickets", "team/plans", "team/frames", "team/adr"];
 
 export function initWorkspace({ root, workspace, template = "workspace-template", inbox = "inbox" }) {
   const tpl = resolve(root, template);

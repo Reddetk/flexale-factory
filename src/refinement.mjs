@@ -32,7 +32,7 @@ export function validateRefinement(cfg, backlogCfg, workplacesCfg) {
     if (!pos.has(role)) errors.push(`refinement: роль ${role} не найдена в workplaces.json`);
     else if (pos.get(role).board !== "kanban") errors.push(`refinement: роль ${role} должна быть на kanban-доске`);
   }
-  for (const must of ["product-manager", "business-analyst", "system-analyst"]) {
+  for (const must of ["product-manager", "business-analyst", "system-analyst", "architect"]) {
     if (!cfg.roles?.[must]) errors.push(`refinement: нет роли ${must} в потоке рефинмента`);
   }
   const byState = Object.fromEntries(columns.map((c) => [c, []]));

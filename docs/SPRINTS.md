@@ -24,7 +24,7 @@ Scrum.org «Special Sprints» предупреждает: специальные
 
 Спринт-тип ссылается на id церемоний; `ceremonies:check` валит отсутствие обязательных (`sprint-planning`, `product-backlog-refinement`, `sprint-review`, `retrospective`) и неизвестные id/владельцев.
 
-## PBR в Kanban: рефинмент от BA/SA/PM (`config/refinement.json`)
+## PBR в Kanban: рефинмент от BA/SA/architect/PM (`config/refinement.json`)
 
 Рефинмент идёт **не спринтами**, а непрерывным Kanban-потоком по элементам product backlog:
 
@@ -39,10 +39,12 @@ New ──▶ Refining ──▶ Review ──▶ Ready (DoR)
 | `discovery-researcher` | feeds `New` | приносит инсайты/источники (Science, Forbes, …), сырые идеи |
 | `business-analyst` | `Refining` | бизнес-правила, user story + AC GWT, BPMN/state-машины, описание change request |
 | `system-analyst` | `Review` | контракты API, модель данных, NFR, системные ограничения |
+| `architect` | `Review` (параллельно SA) | архитектурные принципы, границы/контексты, паттерны, tech choice, ADR |
 | `product-manager` | `Ready` | порядок product backlog, WSJF/RICE, решение Ready (DoR), цель и тип спринта |
 
 - Состояние элемента: `item.refinement` ∈ `New|Refining|Review|Blocked|Ready`; если не задано — выводится из `item.status` (`new→New`, `refining→Refining`, `ready|in_sprint|done→Ready`).
 - `Blocked` требует `blockedReason`. `Ready` = DoR (`config/criteria/dor.json`): story/CR в эпик-матрице, AC GWT, оценка/приоритет, план/декомпозиция проверены companion.
+- `architect` работает на `Review` параллельно с `system-analyst`: архитектурные принципы, границы, паттерны, tech choice и ADR; `Ready` только после обоих. ADR-тикет и `ADR-NNNN` обязательны при архитектурном триггере (`Accepted`).
 - Готовые (`Ready`) элементы затем попадают в Sprint Planning (`backlog:plan --sprint S-NN --type feature|maintenance|hybrid --goal "…"`).
 
 ## Команды

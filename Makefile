@@ -37,6 +37,7 @@ check-offline:
 	$(NODE) src/cli.mjs workplaces:check --offline
 	$(NODE) src/cli.mjs boards:check
 	$(NODE) src/cli.mjs criteria:check
+	$(NODE) src/cli.mjs adrs:check
 	$(NODE) src/cli.mjs epics:check
 	$(NODE) src/cli.mjs backlog:check
 	$(NODE) src/cli.mjs change-requests:check
@@ -49,6 +50,7 @@ check-live:
 	$(NODE) src/cli.mjs workplaces:check
 	$(NODE) src/cli.mjs boards:check
 	$(NODE) src/cli.mjs criteria:check
+	$(NODE) src/cli.mjs adrs:check
 	$(NODE) src/cli.mjs epics:check
 	$(NODE) src/cli.mjs backlog:check
 	$(NODE) src/cli.mjs change-requests:check

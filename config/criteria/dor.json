@@ -13,6 +13,7 @@
     { "id": "R-03", "check": "Оценка есть, зависимости и риски названы, item в продуктивном бэклоге отранжирован", "proof": "config/backlog.json (priority, estimate)" },
     { "id": "R-04", "check": "План готов к спринту и проверен слепым companion (модель ≠ автор)", "proof": "protocol_gate.py --stage plan" },
     { "id": "R-05", "check": "Декомпозиция: каждый шаг → наблюдаемый критерий и команда проверки; проверено companion", "proof": "protocol_gate.py --stage decompose" },
-    { "id": "R-06", "check": "Профильный skill назван; гейты не block; WIP не превышен", "proof": "шапка плана (skill), gates тикета" }
+    { "id": "R-06", "check": "Профильный skill назван; гейты не block; WIP не превышен", "proof": "шапка плана (skill), gates тикета" },
+    { "id": "R-07", "check": "Архитектурно значимый элемент проверен architect (принципы/границы/паттерны); при триггере есть принятый ADR-NNNN (status=Accepted), он указан в тикете/плане и не нарушает ARCHITECTURE-PRINCIPLES", "proof": "config/adrs.json (status=Accepted) + team/adr/ADR-NNNN.md + ревью architect-review" }
   ]
 }

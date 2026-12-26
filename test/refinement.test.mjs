@@ -8,6 +8,7 @@ const workplaces = {
     { id: "product-manager", board: "kanban", specializations: ["product-owner"] },
     { id: "business-analyst", board: "kanban", specializations: ["bpmn"] },
     { id: "system-analyst", board: "kanban", specializations: ["api"] },
+    { id: "architect", board: "kanban", specializations: ["solution", "review"] },
     { id: "discovery-researcher", board: "kanban", specializations: ["market"] },
     { id: "dev", board: "sprint", specializations: ["auth"] },
   ],
@@ -40,6 +41,7 @@ const refinement = {
     "discovery-researcher": { feeds: "New" },
     "business-analyst": { stage: "Refining" },
     "system-analyst": { stage: "Review" },
+    "architect": { stage: "Review" },
     "product-manager": { stage: "Ready" },
   },
 };

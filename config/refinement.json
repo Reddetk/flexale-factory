@@ -1,5 +1,5 @@
 {
-  "$comment": "Product Backlog Refinement (PBR) в Kanban: непрерывный поток BA/SA/PM по доведению элементов product backlog до DoR (Ready). Это не тип спринта; работает на kanban-доске. Состояние элемента: item.refinement (New|Refining|Review|Blocked|Ready); если не задано — выводится из item.status (new→New, refining→Refining, ready|in_sprint|done→Ready). Blocked требует blockedReason.",
+  "$comment": "Product Backlog Refinement (PBR) в Kanban: непрерывный поток BA/SA/architect/PM по доведению элементов product backlog до DoR (Ready). Архитектор работает на Review параллельно с SA: принципы, границы, паттерны, ADR; при триггере ADR должен быть Accepted. Это не тип спринта; работает на kanban-доске. Состояние элемента: item.refinement (New|Refining|Review|Blocked|Ready); если не задано — выводится из item.status (new→New, refining→Refining, ready|in_sprint|done→Ready). Blocked требует blockedReason.",
   "board": "kanban",
   "columns": ["New", "Refining", "Review", "Blocked", "Ready"],
   "transitions": {
@@ -13,6 +13,7 @@
     "discovery-researcher": { "feeds": "New", "owns": ["инсайты", "источники (Science/Forbes/…)", "сырые идеи"] },
     "business-analyst": { "stage": "Refining", "owns": ["бизнес-правила", "user story / AC GWT", "BPMN / state-машины", "change request описание"] },
     "system-analyst": { "stage": "Review", "owns": ["контракты API", "модель данных", "NFR", "системные ограничения"] },
+    "architect": { "stage": "Review", "owns": ["архитектурные принципы", "границы модулей/контекстов", "паттерны и tech choice", "ADR (Architecture Decision Record)"] },
     "product-manager": { "stage": "Ready", "owns": ["порядок product backlog", "WSJF/RICE", "Ready-решение (DoR)", "цель и тип спринта"] }
   },
   "ready": "DoR: config/criteria/dor.json — story/CR в эпик-матрице, AC GWT, оценка и приоритет в бэклоге, декомпозиция проверена companion"

@@ -13,9 +13,9 @@
       "title": "Product Backlog Refinement (PBR)",
       "cadence": "непрерывно / регулярно в Kanban (не привязано к границе спринта)",
       "owner": "product-manager",
-      "participants": ["discovery-researcher", "business-analyst", "system-analyst"],
-      "artifacts": ["config/backlog.json", "config/refinement.json", "config/epics.json"],
-      "what": "BA уточняет бизнес-правила/AC/BPMN, SA — контракты/данные/NFR, PM держит порядок и принимает Ready (DoR). Состояния Kanban рефинмента: New → Refining → Review → Ready (+ Blocked)."
+      "participants": ["discovery-researcher", "business-analyst", "system-analyst", "architect"],
+      "artifacts": ["config/backlog.json", "config/refinement.json", "config/epics.json", "config/adrs.json"],
+      "what": "BA уточняет бизнес-правила/AC/BPMN, SA — контракты/данные/NFR, architect — архитектурные принципы/границы/паттерны и ADR (параллельно с SA на Review), PM держит порядок и принимает Ready (DoR). Состояния Kanban рефинмента: New → Refining → Review → Ready (+ Blocked)."
     },
     "sprint-review": {
       "title": "Sprint Review",

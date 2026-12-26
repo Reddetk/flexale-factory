@@ -20,10 +20,11 @@ const slots = [
 ];
 
 test("plane config from env overrides factory config", () => {
-  const c = planeConfigFromFactory({ plane: { baseUrl: "http://x", workspace: "ws", apiKeyEnv: "K", projects: {} } }, { K: "secret", PLANE_WEBHOOK_SECRET: "w" });
+  const c = planeConfigFromFactory({ plane: { baseUrl: "http://x", workspace: "ws", apiKeyEnv: "K", project: { identifier: "FACTORY" } } }, { K: "secret", PLANE_WEBHOOK_SECRET: "w" });
   assert.equal(c.apiKey, "secret");
   assert.equal(c.workspace, "ws");
   assert.equal(c.webhookSecret, "w");
+  assert.equal(c.project.identifier, "FACTORY");
 });
 
 test("ticket routing to Plane projects and state mapping", () => {
@@ -74,10 +75,17 @@ test("PlaneBoard.setTicketState refuses unknown state / missing ticket", async (
   const pb = new PlaneBoard({
     root: tmpdir(),
     client: { async updateIssue() {} },
-    cfg: { workspace: "w", projects: { sprint: { identifier: "SPRINT" } } },
+    cfg: { workspace: "w", project: { identifier: "FACTORY" } },
   });
-  pb.ticketCache.set("T-1", { ticketId: "T-1", issueId: "i1", projectKey: "sprint", projectId: "p1", stateName: "In Dev" });
-  pb.statesByKey.sprint = { byName: { "In Dev": { id: "s1" } }, byId: {} };
+  pb.ticketCache.set("T-1", { ticketId: "T-1", issueId: "i1", projectId: "p1", board: "sprint", stateName: "In Dev" });
+  pb.statesByName = { "In Dev": { id: "s1" } };
   await assert.rejects(() => pb.setTicketState("T-1", "Ghost"), /state "Ghost" не найден/);
   await assert.rejects(() => pb.setTicketState("T-9999", "In Dev"), /не найден среди work items/);
+});
+
+test("plane config: one project, two board labels, no legacy project split", () => {
+  const cfg = JSON.parse(readFileSync(new URL("../config/plane.json", import.meta.url), "utf8"));
+  assert.equal(typeof cfg.project.identifier, "string");
+  assert.equal(cfg.projects, undefined);
+  assert.deepEqual(cfg.labels.boards, { kanban: "board:kanban", sprint: "board:scrum" });
 });

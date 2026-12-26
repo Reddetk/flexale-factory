@@ -8,20 +8,10 @@ import { hireSlot, installAgentFiles, readWorkplaceState } from "./hire.mjs";
 import { expandSlots, loadKnownMcp } from "./workplaces.mjs";
 import { resolveAlias, loadJson } from "./models.mjs";
 import { loadGlobalDenyRules } from "./opencode.mjs";
-import { ensureStates, ensureLabel } from "./plane-bootstrap.mjs";
+import { ensureStates, ensureLabel, PROJECT_STATES } from "./plane-bootstrap.mjs";
 import { DocmostClient, docmostConfigFromEnv } from "./docmost.mjs";
 
-// Единый workflow проекта (Plane CE: один default workflow на проект).
-// Две борды = два saved Board View (Kanban/Scrum), различаются меткой board:*.
-export const PROJECT_STATES = [
-  { name: "To Do", group: "unstarted", color: "#6b7280" },
-  { name: "In Progress", group: "started", color: "#3b82f6" },
-  { name: "In Dev", group: "started", color: "#2563eb" },
-  { name: "In Review", group: "started", color: "#8b5cf6" },
-  { name: "In QA", group: "started", color: "#f59e0b" },
-  { name: "Blocked", group: "started", color: "#ef4444" },
-  { name: "Done", group: "completed", color: "#10b981" },
-];
+export { PROJECT_STATES };
 
 export function sanitizeProjectName(name) {
   return String(name || "").replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim();

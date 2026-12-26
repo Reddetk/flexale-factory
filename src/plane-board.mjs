@@ -2,8 +2,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PlaneClient, planeConfigFromFactory } from "./plane.mjs";
 
-const TICKET_RE = /T-\d{4}/;
-
 export class PlaneBoard {
   constructor({ root, client, cfg }) {
     this.root = root;
@@ -12,8 +10,9 @@ export class PlaneBoard {
     this.mapPath = join(root, "state", "plane-tickets.json");
     this.mapping = existsSync(this.mapPath) ? JSON.parse(readFileSync(this.mapPath, "utf8")) : { tickets: {} };
     this.mapping.tickets = this.mapping.tickets || {};
-    this.projectsByKey = {};
-    this.statesByKey = {};
+    this.project = null;
+    this.statesByName = {};
+    this.statesById = {};
     this.ticketCache = new Map();
   }
 
@@ -31,23 +30,22 @@ export class PlaneBoard {
     writeFileSync(this.mapPath, JSON.stringify(this.mapping, null, 2) + "\n", "utf8");
   }
 
-  // Быстрая синхронизация: только проекты и состояния (без перечисления всех work items).
+  // Один Plane-проект; состояния общие для Kanban/Scrum-бордов.
   async syncLight() {
     const projects = await this.client.listProjects();
-    this.projectsByKey = {};
-    this.statesByKey = {};
-    for (const [key, def] of Object.entries(this.cfg.projects || {})) {
-      const p = projects.find((x) => String(x.identifier || "").toLowerCase() === def.identifier.toLowerCase());
-      if (!p) continue;
-      this.projectsByKey[key] = p;
-      const states = await this.client.listStates(p.id);
-      const byName = {};
-      const byId = {};
+    const def = this.cfg.project || {};
+    this.project =
+      projects.find((x) => String(x.identifier || "").toLowerCase() === String(def.identifier || "").toLowerCase()) ||
+      projects.find((x) => def.name && x.name === def.name) ||
+      null;
+    this.statesByName = {};
+    this.statesById = {};
+    if (this.project) {
+      const states = await this.client.listStates(this.project.id);
       for (const s of states) {
-        byName[s.name] = s;
-        byId[s.id] = s;
+        this.statesByName[s.name] = s;
+        this.statesById[s.id] = s;
       }
-      this.statesByKey[key] = { byName, byId };
     }
     return this;
   }
@@ -58,15 +56,19 @@ export class PlaneBoard {
 
   async refreshTicket(ticketId) {
     const m = this.mapping.tickets[ticketId];
-    if (!m || !m.projectId || !m.issueId) return null;
-    const issue = await this.client.request("GET", `/workspaces/${this.cfg.workspace}/projects/${m.projectId}/work-items/${m.issueId}/`);
-    const key = m.projectKey;
-    const st = this.statesByKey[key]?.byId[issue.state];
+    if (!m || !m.issueId || !m.board) return null;
+    const projectId = m.projectId || this.project?.id;
+    if (!projectId) return null;
+    const issue = await this.client.request(
+      "GET",
+      `/workspaces/${this.cfg.workspace}/projects/${projectId}/work-items/${m.issueId}/`,
+    );
+    const st = this.statesById[issue.state];
     const item = {
       ticketId,
       issueId: m.issueId,
-      projectKey: key,
-      projectId: m.projectId,
+      projectId,
+      board: m.board,
       stateId: issue.state,
       stateName: st ? st.name : m.state || "",
       name: issue.name || "",
@@ -80,8 +82,16 @@ export class PlaneBoard {
     const cached = this.ticketCache.get(ticketId);
     if (cached) return cached;
     const m = this.mapping.tickets[ticketId];
-    if (!m) return null;
-    return { ticketId, issueId: m.issueId, projectKey: m.projectKey, projectId: m.projectId, stateName: m.state || "", name: "", labels: [] };
+    if (!m || !m.board) return null;
+    return {
+      ticketId,
+      issueId: m.issueId,
+      projectId: m.projectId,
+      board: m.board,
+      stateName: m.state || "",
+      name: "",
+      labels: [],
+    };
   }
 
   listTickets() {
@@ -98,17 +108,17 @@ export class PlaneBoard {
   async setTicketState(ticketId, stateName) {
     const t = this.ticket(ticketId);
     if (!t || !t.projectId) throw new Error(`Plane: тикет ${ticketId} не найден среди work items (сделай plane:bootstrap)`);
-    const st = this.statesByKey[t.projectKey]?.byName[stateName];
+    const st = this.statesByName[stateName];
     if (!st) {
       throw new Error(
-        `Plane: state "${stateName}" не найден в проекте ${t.projectKey} (есть: ${Object.keys(this.statesByKey[t.projectKey]?.byName || {}).join(", ")})`,
+        `Plane: state "${stateName}" не найден в проекте ${this.cfg.project?.identifier || "?"} (есть: ${Object.keys(this.statesByName).join(", ")})`,
       );
     }
     await this.client.updateIssue(t.projectId, t.issueId, { state: st.id });
     this.mapping.tickets[ticketId] = {
       issueId: t.issueId,
-      projectKey: t.projectKey,
       projectId: t.projectId,
+      board: t.board,
       state: stateName,
     };
     this.saveMapping();

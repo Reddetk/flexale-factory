@@ -1,25 +1,22 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { PlaneClient, planeConfigFromFactory } from "./plane.mjs";
 import { parseFrontMatter } from "./dispatch.mjs";
 import { expandSlots } from "./workplaces.mjs";
 
-export const DESIRED_STATES = {
-  sprint: [
-    { name: "To Do", group: "unstarted", color: "#6b7280" },
-    { name: "In Dev", group: "started", color: "#3b82f6" },
-    { name: "In Review", group: "started", color: "#8b5cf6" },
-    { name: "In QA", group: "started", color: "#f59e0b" },
-    { name: "Blocked", group: "started", color: "#ef4444" },
-    { name: "Done", group: "completed", color: "#10b981" },
-  ],
-  kanban: [
-    { name: "To Do", group: "unstarted", color: "#6b7280" },
-    { name: "In Progress", group: "started", color: "#3b82f6" },
-    { name: "In Review", group: "started", color: "#8b5cf6" },
-    { name: "Done", group: "completed", color: "#10b981" },
-  ],
-};
+// Один Plane-проект на цель/фабрику: обе борды — сохранённые Board View внутри него,
+// разделённые метками board:kanban / board:scrum. Состояния — общий union.
+export const PROJECT_STATES = [
+  { name: "To Do", group: "unstarted", color: "#6b7280" },
+  { name: "In Progress", group: "started", color: "#3b82f6" },
+  { name: "In Dev", group: "started", color: "#2563eb" },
+  { name: "In Review", group: "started", color: "#8b5cf6" },
+  { name: "In QA", group: "started", color: "#f59e0b" },
+  { name: "Blocked", group: "started", color: "#ef4444" },
+  { name: "Done", group: "completed", color: "#10b981" },
+];
+export const BOARD_LABELS = { kanban: "board:kanban", sprint: "board:scrum" };
 
 const SPRINT_STATE_MAP = {
   "to do": "To Do",
@@ -88,7 +85,7 @@ export function planeBoardForTicket(fields, slots, boards) {
 export function planeStateForTicket(boardKey, state) {
   const s = String(state || "").trim().toLowerCase();
   const map = boardKey === "kanban" ? KANBAN_STATE_MAP : SPRINT_STATE_MAP;
-  return map[s] || (boardKey === "kanban" ? "To Do" : "To Do");
+  return map[s] || "To Do";
 }
 
 export function createPlaneForFactory(factory, env = process.env) {
@@ -101,7 +98,7 @@ export function createPlaneForFactory(factory, env = process.env) {
 export async function ensureProject(client, def, apply, log = () => {}) {
   const projects = await client.listProjects();
   let p =
-    projects.find((x) => String(x.identifier || "").toLowerCase() === def.identifier.toLowerCase()) ||
+    projects.find((x) => String(x.identifier || "").toLowerCase() === String(def.identifier || "").toLowerCase()) ||
     projects.find((x) => x.name === def.name);
   if (p) return p;
   if (!apply) {
@@ -114,7 +111,7 @@ export async function ensureProject(client, def, apply, log = () => {}) {
     return p;
   } catch (e) {
     const again = await client.listProjects();
-    p = again.find((x) => String(x.identifier || "").toLowerCase() === def.identifier.toLowerCase());
+    p = again.find((x) => String(x.identifier || "").toLowerCase() === String(def.identifier || "").toLowerCase());
     if (p) return p;
     throw e;
   }
@@ -160,7 +157,7 @@ export async function ensureStates(client, project, desired, apply, log = () => 
   return result;
 }
 
-export async function ensureLabel(client, projectId, name, apply, log = () => {}) {
+export async function ensureLabel(client, projectId, name, apply, log = () => {}, color = "#ef4444") {
   const labels = await client.listLabels(projectId);
   let l = labels.find((x) => x.name === name);
   if (l) return l;
@@ -168,9 +165,51 @@ export async function ensureLabel(client, projectId, name, apply, log = () => {}
     log(`[dry] label ${name} будет создан`);
     return { id: null, name };
   }
-  l = await client.createLabel(projectId, { name, color: "#ef4444" });
+  l = await client.createLabel(projectId, { name, color });
   log(`[plane] label создан: ${name}`);
   return l;
+}
+
+function runPlanePython(code, timeout = 120000) {
+  const res = spawnSync("docker", ["exec", "-i", "plane-app-api-1", "python", "manage.py", "shell"], {
+    input: code,
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    timeout,
+  });
+  if (res.status !== 0) {
+    throw new Error(`plane python failed: ${(res.stderr || res.stdout || "").slice(-800)}`);
+  }
+  const m = /RESULT_JSON=(.*)/.exec(res.stdout || "");
+  if (!m) throw new Error(`plane python: нет RESULT_JSON в выводе: ${(res.stdout || "").slice(-500)}`);
+  return JSON.parse(m[1]);
+}
+
+// Saved Board View в Plane CE создаются только внутренним API/ORM (публичного API для views нет).
+export function ensureProjectViews({ workspace, identifier, adminEmail, views }) {
+  const payload = JSON.stringify({ workspace, identifier, adminEmail, views }).replace(/'''/g, "\\'\\'\\'");
+  const py = `
+import json
+from plane.db.models import User, Workspace, Project, IssueView
+from plane.utils.issue_filters import issue_filters
+
+DATA = json.loads(r'''${payload}''')
+ws = Workspace.objects.get(slug=DATA["workspace"])
+proj = Project.objects.get(workspace=ws, identifier=DATA["identifier"])
+admin = User.objects.get(email=DATA["adminEmail"])
+views = []
+for v in DATA["views"]:
+    filt = {"labels": [v["labelId"]]}
+    query = issue_filters(filt, "POST")
+    df = {"layout": "board", "group_by": "state", "order_by": "sort_order", "sub_issue": False, "sub_group_by": None, "show_empty_groups": False, "calendar": {"layout": "month", "show_weekends": False}}
+    obj, created = IssueView.objects.update_or_create(
+        workspace=ws, project=proj, name=v["name"],
+        defaults={"description": v.get("description", ""), "filters": filt, "query": query, "display_filters": df, "display_properties": {}, "access": 1, "owned_by": admin, "created_by": admin, "updated_by": admin}
+    )
+    views.append({"name": v["name"], "id": str(obj.id), "created": created})
+print("RESULT_JSON=" + json.dumps({"views": views}))
+`;
+  return runPlanePython(py);
 }
 
 export async function importTickets({
@@ -179,10 +218,9 @@ export async function importTickets({
   root,
   workplaces,
   boards,
-  planeCfg,
-  projects,
-  statesByKey,
-  labelAuto,
+  project,
+  statesByName,
+  labels,
   apply,
   log = () => {},
 }) {
@@ -192,16 +230,12 @@ export async function importTickets({
   const slots = expandSlots(workplaces);
   const ticketsDir = join(workspace, "team", "tickets");
   const files = existsSync(ticketsDir) ? readdirSync(ticketsDir).filter((f) => /^T-\d{4}\.md$/.test(f)) : [];
-  const existingByProject = {};
-  if (apply) {
-    for (const key of ["sprint", "kanban"]) {
-      if (!projects[key]?.id) continue;
-      const issues = await client.listAllIssues(projects[key].id);
-      existingByProject[key] = new Map();
-      for (const it of issues) {
-        const m = /T-\d{4}/.exec(it.name || "");
-        if (m) existingByProject[key].set(m[0], it);
-      }
+  const existing = new Map();
+  if (apply && project.id) {
+    const issues = await client.listAllIssues(project.id);
+    for (const it of issues) {
+      const m = /T-\d{4}/.exec(it.name || "");
+      if (m) existing.set(m[0], it);
     }
   }
   let created = 0;
@@ -210,38 +244,38 @@ export async function importTickets({
     const text = readFileSync(join(ticketsDir, f), "utf8");
     const { fields, body } = parseFrontMatter(text);
     const ticketId = fields.ticket || f.replace(".md", "");
-    if (mapping.tickets[ticketId]) {
+    const board = planeBoardForTicket(fields, slots, boards);
+    const prev = mapping.tickets[ticketId];
+    if (prev && prev.projectId === project.id && prev.issueId && prev.board) {
       skipped++;
       continue;
     }
-    const boardKey = planeBoardForTicket(fields, slots, boards);
-    const project = projects[boardKey];
-    if (!project || !project.id) {
+    const stateName = planeStateForTicket(board, fields.state);
+    const existingIssue = existing.get(ticketId);
+    if (existingIssue) {
+      mapping.tickets[ticketId] = { issueId: existingIssue.id, projectId: project.id, board, state: stateName };
       skipped++;
       continue;
     }
-    const existing = existingByProject[boardKey]?.get(ticketId);
-    if (existing) {
-      mapping.tickets[ticketId] = { issueId: existing.id, projectKey: boardKey, projectId: project.id, state: planeStateForTicket(boardKey, fields.state) };
-      skipped++;
-      continue;
-    }
-    const stateName = planeStateForTicket(boardKey, fields.state);
-    const stateId = statesByKey[boardKey]?.[stateName];
     if (!apply) {
       created++;
       continue;
     }
+    const stateId = statesByName?.[stateName];
+    if (!stateId) throw new Error(`Plane: состояние "${stateName}" не найдено в проекте ${project.identifier}`);
+    const labelIds = [];
+    if (fields.dispatch === "auto" && labels?.auto?.id) labelIds.push(labels.auto.id);
+    const boardLabel = labels?.boards?.[board]?.id;
+    if (boardLabel) labelIds.push(boardLabel);
     const payload = {
       name: `${ticketId} ${fields.title || ""}`.trim(),
       description_html: textToHtml(`type: ${fields.type || ""}\nowner: ${fields.owner || ""}\nstate_orig: ${fields.state || ""}\n\n${body}`),
       state: stateId,
       priority: PRIORITY[fields.priority] || "medium",
     };
-    const labelId = labelAuto?.[boardKey]?.id;
-    if (labelId && fields.dispatch === "auto") payload.labels = [labelId];
+    if (labelIds.length) payload.labels = labelIds;
     const issue = await client.createIssue(project.id, payload);
-    mapping.tickets[ticketId] = { issueId: issue.id, projectKey: boardKey, projectId: project.id, state: stateName };
+    mapping.tickets[ticketId] = { issueId: issue.id, projectId: project.id, board, state: stateName };
     created++;
     if (created % 10 === 0) {
       mkdirSync(join(root, "state"), { recursive: true });

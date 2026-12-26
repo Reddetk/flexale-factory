@@ -14,7 +14,7 @@ import { validateChangeRequests } from "./change-requests.mjs";
 import { validateSprintTypes, validateSprints } from "./sprints.mjs";
 import { validateCeremonies } from "./ceremonies.mjs";
 import { validateRefinement, refinementBoard } from "./refinement.mjs";
-import { createPlaneForFactory, ensureProject, ensureStates, ensureLabel, importTickets, DESIRED_STATES } from "./plane-bootstrap.mjs";
+import { createPlaneForFactory, ensureProject, ensureStates, ensureLabel, ensureProjectViews, importTickets, PROJECT_STATES, BOARD_LABELS } from "./plane-bootstrap.mjs";
 import { PlaneBoard } from "./plane-board.mjs";
 import { initProject } from "./project-init.mjs";
 import { initWorkspace, checkWorkspace } from "./workspace.mjs";
@@ -708,39 +708,53 @@ async function cmdProjectInit(flags) {
 async function cmdPlaneStatus(flags) {
   const { client, planeCfg } = loadPlaneContext(flags);
   const projects = await client.listProjects();
-  let bad = 0;
-  for (const [key, def] of Object.entries(planeCfg.projects || {})) {
-    const p = projects.find((x) => String(x.identifier || "").toLowerCase() === def.identifier.toLowerCase());
-    if (!p) {
-      console.log(`[FAIL] проект ${key} (${def.identifier}) не найден в Plane`);
-      bad++;
-      continue;
-    }
-    const states = await client.listStates(p.id);
-    const issues = await client.listAllIssues(p.id);
-    const names = states.map((s) => s.name).join(", ");
-    const desired = (DESIRED_STATES[key] || []).map((s) => s.name);
-    const missing = desired.filter((n) => !states.some((s) => s.name === n));
-    console.log(`[${missing.length ? "FAIL" : "ok"}] Plane ${key}: ${p.identifier} (${p.id}) states=[${names}] issues=${issues.length}${missing.length ? " missing=" + missing.join(",") : ""}`);
-    if (missing.length) bad++;
+  const def = planeCfg.project || {};
+  const p =
+    projects.find((x) => String(x.identifier || "").toLowerCase() === String(def.identifier || "").toLowerCase()) ||
+    projects.find((x) => def.name && x.name === def.name);
+  if (!p) {
+    console.log(`[FAIL] проект ${def.identifier || def.name} не найден в Plane`);
+    return 1;
   }
-  return bad ? 1 : 0;
+  const states = await client.listStates(p.id);
+  const labels = await client.listLabels(p.id);
+  const issues = await client.listAllIssues(p.id);
+  const missing = PROJECT_STATES.map((s) => s.name).filter((n) => !states.some((s) => s.name === n));
+  const needLabels = [planeCfg.labels?.auto || "factory-auto", ...Object.values(BOARD_LABELS)];
+  const missingLabels = needLabels.filter((n) => !labels.some((l) => l.name === n));
+  const ok = !missing.length && !missingLabels.length;
+  console.log(
+    `[${ok ? "ok" : "FAIL"}] Plane ${p.identifier}: ${p.name} (${p.id}) states=[${states.map((s) => s.name).join(", ")}] labels=[${labels.map((l) => l.name).join(", ")}] issues=${issues.length}${missing.length ? " missing=" + missing.join(",") : ""}${missingLabels.length ? " missingLabels=" + missingLabels.join(",") : ""}`,
+  );
+  return ok ? 0 : 1;
 }
 
 async function cmdPlaneBootstrap(flags) {
   const apply = flags.apply === true;
   const { client, planeCfg, workspace, workplaces, boards } = loadPlaneContext(flags);
   const log = (m) => console.log(m);
-  const projects = {};
-  const statesByKey = {};
-  const labelAuto = {};
-  for (const [key, def] of Object.entries(planeCfg.projects || {})) {
-    const proj = await ensureProject(client, def, apply, log);
-    projects[key] = proj;
-    if (proj.id) {
-      statesByKey[key] = await ensureStates(client, proj, DESIRED_STATES[key] || [], apply, log);
-      labelAuto[key] = await ensureLabel(client, proj.id, planeCfg.labels?.auto || "factory-auto", apply, log);
+  const project = await ensureProject(client, planeCfg.project || {}, apply, log);
+  const statesByName = project.id ? await ensureStates(client, project, PROJECT_STATES, apply, log) : {};
+  const labels = { auto: null, boards: {} };
+  if (project.id) {
+    labels.auto = await ensureLabel(client, project.id, planeCfg.labels?.auto || "factory-auto", apply, log);
+    for (const [board, labelName] of Object.entries(BOARD_LABELS)) {
+      labels.boards[board] = await ensureLabel(client, project.id, labelName, apply, log);
     }
+  }
+  if (apply && project.id) {
+    const adminEmail = process.env.PLANE_ADMIN_EMAIL || process.env.DOCMOST_EMAIL || "";
+    if (!adminEmail) throw new Error("PLANE_ADMIN_EMAIL (или DOCMOST_EMAIL) не задан — нужен для Board Views");
+    const res = ensureProjectViews({
+      workspace: planeCfg.workspace,
+      identifier: project.identifier,
+      adminEmail,
+      views: [
+        { name: "Kanban", description: "Kanban board (support roles): label board:kanban", labelId: labels.boards.kanban.id },
+        { name: "Scrum", description: "Scrum board (sprint conveyor): label board:scrum", labelId: labels.boards.sprint.id },
+      ],
+    });
+    log(`[plane] board views: ${res.views.map((v) => v.name).join(", ")}`);
   }
   const imp = await importTickets({
     client,
@@ -748,14 +762,15 @@ async function cmdPlaneBootstrap(flags) {
     root: ROOT,
     workplaces,
     boards,
-    planeCfg,
-    projects,
-    statesByKey,
-    labelAuto,
+    project,
+    statesByName,
+    labels,
     apply,
     log,
   });
-  console.log(`[${apply ? "ok" : "dry"}] Plane bootstrap: проекты ${Object.keys(projects).join(",")}; тикеты создано=${imp.created}, пропущено=${imp.skipped}, всего=${imp.total}`);
+  console.log(
+    `[${apply ? "ok" : "dry"}] Plane bootstrap: проект ${project.identifier} (${project.name}); тикеты создано=${imp.created}, пропущено=${imp.skipped}, всего=${imp.total}`,
+  );
   return 0;
 }
 

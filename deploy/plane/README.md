@@ -1,6 +1,6 @@
 # Plane (self-hosted) — доска и источник истины тикетов
 
-Дата: 2026-12-27. Проверено локально: Plane community на `http://localhost:8088`, workspace `flexale`, два проекта (`SPRINT`, `KANBAN`), 215 импортированных work items, webhook на `http://host.docker.internal:4310/hooks/plane`.
+Дата: 2026-12-27. Проверено локально: Plane community на `http://localhost:8088`, workspace `flexale`, **один проект фабрики `FACTORY`** (`Factory`), в нём 2 сохранённые Board-вью (`Kanban`, `Scrum`) по меткам `board:kanban`/`board:scrum`, 215 импортированных work items; webhook на `http://host.docker.internal:4310/hooks/plane`. Отдельные проекты `SPRINT`/`KANBAN` и demo-проект `FLEXA` удалены.
 
 ## 1. Установка Plane (воспроизводимо)
 
@@ -45,29 +45,37 @@ docker exec plane-app-api-1 python manage.py shell -c "from plane.db.models impo
 ```env
 PLANE_API_KEY=plane_api_...
 PLANE_WEBHOOK_SECRET=plane_wh_...
+PLANE_ADMIN_EMAIL=<email администратора Plane; или используется DOCMOST_EMAIL>
 ```
 
 ```bash
-node src/cli.mjs plane:bootstrap           # dry-run: какие проекты/состояния/тикеты будут созданы
-node src/cli.mjs plane:bootstrap --apply   # создать проекты/состояния, импортировать team/tickets/*
-node src/cli.mjs plane:status              # проверить проекты, состояния, число issues
+node src/cli.mjs plane:bootstrap           # dry-run: проект/состояния/метки/views/тикеты
+node src/cli.mjs plane:bootstrap --apply   # применить
+node src/cli.mjs plane:status              # проверить проект, состояния, метки, число issues
 node src/cli.mjs serve --workspace ../Diplom --port 4310 --host 0.0.0.0
 ```
 
 Что делает `plane:bootstrap --apply` (идемпотентно):
-- проект **SPRINT** (`Factory Sprint`): состояния `To Do → In Dev → In Review → In QA → Blocked → Done`;
-- проект **KANBAN** (`Factory Kanban`): состояния `To Do → In Progress → In Review → Done`;
-- метка `factory-auto`; импорт тикетов из `<workspace>/team/tickets/T-*.md` (имя `T-NNNN ...`, описание — тело тикета, приоритет P0–P3, маппинг `T-NNNN → issue` в `state/plane-tickets.json`); тикеты с `dispatch: auto` получают метку `factory-auto`.
+- создаёт/находит **один проект** из `config/plane.json → project` (сейчас `FACTORY` / `Factory`);
+- приводит его состояния к общему union: `To Do, In Progress, In Dev, In Review, In QA, Blocked, Done`;
+- создаёт метки `factory-auto`, `board:kanban`, `board:scrum`;
+- создаёт/обновляет две сохранённые Board-вью в этом же проекте: `Kanban` (фильтр по метке `board:kanban`) и `Scrum` (фильтр по `board:scrum`), layout `board`, группировка по состоянию; (в Plane CE нет публичного API для Views — используется `docker exec plane-app-api-1 python manage.py shell`, поэтому нужен `PLANE_ADMIN_EMAIL`);
+- импортирует `<workspace>/team/tickets/T-*.md` (имя `T-NNNN ...`, описание — тело тикета, приоритет P0–P3) в этот проект;
+  - каждый issue получает метку доски `board:kanban`/`board:scrum` по слоту/владельцу (`config/boards.json`/`workplaces.json`);
+  - тикеты с `dispatch: auto` дополнительно получают `factory-auto`;
+  - mapping `T-NNNN → {issueId, projectId, board, state}` пишется в `state/plane-tickets.json`.
 
 ## 3. Как работает автоматизация
 
-1. Человек/PO двигает карточку в Plane (например, `To Do → In Dev` или `In QA`).
+1. Человек/PO двигает карточку в Plane (например, `To Do → In Dev` или `In QA`) в проекте `FACTORY`.
 2. Plane шлёт `issue`-webhook на `POST /hooks/plane` (HMAC `X-Plane-Signature`, секрет `PLANE_WEBHOOK_SECRET`).
-3. Диспетчер (`serve`) делает `refreshTicket` по API, запускает фазу по состоянию:
-   - `SPRINT`: `In Dev → build`, `In QA → accept`, `Done → close`;
-   - `KANBAN`: `In Progress → build`, `Done → close`.
+3. Диспетчер (`serve`) читает issue через API и по `board` из mapping запускает фазу по состоянию:
+   - `board=sprint`: `In Dev → build`, `In QA → accept`, `Done → close`;
+   - `board=kanban`: `In Progress → build`, `Done → close`.
 4. План/декомпозицию/шаги проверяют companion-сессии; исполнитель не имеет доступа к Plane-API и не может менять состояние.
-5. Только после `pass` companion диспетчер через Plane API переводит issue в следующее состояние (`build → In Review`, `accept → Done`), пишет комментарий/`state/runs`. При попытке воркера изменить state — откат.
+5. Только после `pass` companion диспетчер через Plane API переводит issue в следующее состояние
+   (`build`: sprint `In Dev → In Review`, kanban `In Progress → Done`; `accept`: sprint `In QA → Done`),
+   пишет переход в `state/runs`. При попытке воркера изменить state — откат.
 6. Webhook принимается и проверяется; при недоставке `serve` раз в 2 с подхватывает активные `dispatch: auto` тикеты опросом.
 
-Ограничение: локальный файл `team/tickets/T-NNNN.md` пока нужен как описание тикета/план/артефакты для воркеров; **состояние и триггер — в Plane**.
+Ограничение: локальный файл `team/tickets/T-NNNN.md` нужен как описание тикета/план/артефакты для воркеров; **состояние и триггер — в Plane**.

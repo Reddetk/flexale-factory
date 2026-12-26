@@ -105,6 +105,7 @@ export function planeConfigFromFactory(factory, env = process.env) {
     workspace: env.PLANE_WORKSPACE || p.workspace || "flexale",
     apiKey: env[p.apiKeyEnv || "PLANE_API_KEY"] || env.PLANE_API_KEY || "",
     webhookSecret: env[p.webhookSecretEnv || "PLANE_WEBHOOK_SECRET"] || env.PLANE_WEBHOOK_SECRET || "",
-    projects: p.projects || {},
+    project: p.project || {},
+    labels: p.labels || {},
   };
 }

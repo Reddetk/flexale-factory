@@ -112,7 +112,7 @@ export async function tickOnce({ dispatcher, workspace, factory, ingest = true, 
       if (fm.dispatch !== "auto") continue;
       const item = await dispatcher.planeBoard.refreshTicket(fm.ticket);
       if (!item) continue;
-      await processTicket(item.ticketId, fm, item.stateName, item.projectKey);
+      await processTicket(item.ticketId, fm, item.stateName, item.board);
     }
     return triggered;
   }

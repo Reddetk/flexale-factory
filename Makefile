@@ -22,7 +22,7 @@ help:
 	@echo "  make serve            диспетчер + вебхуки на :$(PORT)"
 	@echo "  make dispatch T=T-0230 PHASE=build"
 	@echo "  make project-init NAME=Idea KEY=IDEA         dry-run инициализации проекта"
-	@echo "  make project-init-apply NAME=Idea KEY=IDEA   создать Plane/Docmost проекты, команду и 2 борды"
+	@echo "  make project-init-apply NAME=Idea KEY=IDEA   создать Plane-проект, команду, 2 борды и Project Page"
 	@echo "  make catalog-snapshot обновить $(SNAPSHOT) из живого OpenCode"
 	@echo "  make clean            удалить $(WORKSPACE)"
 	@echo "  node src/cli.mjs backlog:check | backlog:list | backlog:plan --sprint S-NN [--apply]"

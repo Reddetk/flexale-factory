@@ -743,8 +743,8 @@ async function cmdPlaneBootstrap(flags) {
     }
   }
   if (apply && project.id) {
-    const adminEmail = process.env.PLANE_ADMIN_EMAIL || process.env.DOCMOST_EMAIL || "";
-    if (!adminEmail) throw new Error("PLANE_ADMIN_EMAIL (или DOCMOST_EMAIL) не задан — нужен для Board Views");
+    const adminEmail = process.env.PLANE_ADMIN_EMAIL || process.env.PLANE_EMAIL || "";
+    if (!adminEmail) throw new Error("PLANE_ADMIN_EMAIL не задан — нужен для Board Views");
     const res = ensureProjectViews({
       workspace: planeCfg.workspace,
       identifier: project.identifier,

@@ -9,18 +9,31 @@ import { expandSlots, loadKnownMcp } from "./workplaces.mjs";
 import { resolveAlias, loadJson } from "./models.mjs";
 import { loadGlobalDenyRules } from "./opencode.mjs";
 import { ensureStates, ensureLabel, PROJECT_STATES } from "./plane-bootstrap.mjs";
-import { DocmostClient, docmostConfigFromEnv } from "./docmost.mjs";
+import { PlanePagesClient, planePagesConfigFromEnv } from "./plane-pages.mjs";
 
 export { PROJECT_STATES };
 
 export function sanitizeProjectName(name) {
   return String(name || "").replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim();
 }
-export function docmostSlug(text) {
-  return String(text || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-}
 export function sessionLink(baseUrl, sessionID) {
   return `${String(baseUrl).replace(/\/$/, "")}/session/${sessionID}`;
+}
+export function projectHomeHtml({ projectName, planeUrl, teamCount }) {
+  const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  return [
+    `<h1>${esc(projectName)} — Project Home</h1>`,
+    "<ul>",
+    `<li>Plane project: <a href="${esc(planeUrl)}">${esc(planeUrl)}</a></li>`,
+    "<li>Boards: Kanban and Scrum (views in the project; labels <code>board:kanban</code>, <code>board:scrum</code>)</li>",
+    `<li>Initial team: ${Number(teamCount) || 0} accounts (each linked to its OpenCode session in account description)</li>`,
+    "</ul>",
+    "<h2>Guidelines</h2>",
+    "<ul>",
+    "<li>Scrum Guide 2020: Scrum Team typically 10 or fewer, cross-functional; PO, SM, Developers</li>",
+    "<li>Kanban and Scrum share one Plane project workflow; two saved Board Views filter work items by <code>board:</code> label</li>",
+    "</ul>",
+  ].join("");
 }
 
 function runPlanePython(code, timeout = 120000) {
@@ -108,15 +121,6 @@ export async function initProject({ root, workspace, name, key, apply = false, l
   const teamCfg = loadJson(resolve(root, "config", "initial-team.json"));
   const membersCfg = teamCfg.members || [];
   if (membersCfg.length > 10) throw new Error("Scrum Guide: команда typically 10 or fewer — в initial-team.json больше 10");
-
-  // Docmost
-  const dmCfg = docmostConfigFromEnv(env);
-  if (!dmCfg.email || !dmCfg.password) throw new Error("DOCMOST_EMAIL/DOCMOST_PASSWORD не заданы (env/.env)");
-  const docmost = await new DocmostClient(dmCfg).login();
-  const spaces = await docmost.listSpaces();
-  const slug = docmostSlug(identifier);
-  let space = spaces.find((s) => s.slug === slug || s.name === projectName);
-  log(`[docmost] ${space ? "space уже есть" : "создать space"} "${projectName}" (slug ${slug})`);
 
   // Plane project, states, labels
   const existingProjects = await plane.listProjects();
@@ -215,6 +219,10 @@ export async function initProject({ root, workspace, name, key, apply = false, l
     { name: "Kanban", description: "Kanban board (support roles): work items with label board:kanban", label: "board:kanban" },
   ];
   if (apply) {
+    const pagesCfg = planePagesConfigFromEnv({ ...env, PLANE_BASE_URL: planeCfg.baseUrl, PLANE_WORKSPACE: planeCfg.workspace });
+    const adminEmail = pagesCfg.email;
+    const adminPassword = pagesCfg.password;
+    if (!adminEmail || !adminPassword) throw new Error("PLANE_ADMIN_EMAIL/PLANE_ADMIN_PASSWORD не заданы (env/.env)");
     const dataMembers = team.map((t) => ({
       email: t.email,
       username: t.username,
@@ -226,7 +234,7 @@ export async function initProject({ root, workspace, name, key, apply = false, l
     const res = planeAccountsAndViews({
       workspace: planeCfg.workspace,
       identifier,
-      adminEmail: env.PLANE_ADMIN_EMAIL || dmCfg.email,
+      adminEmail,
       members: dataMembers,
       views: viewsSpec.map((v) => ({
         name: v.name,
@@ -235,22 +243,24 @@ export async function initProject({ root, workspace, name, key, apply = false, l
       })),
     });
     log(`[plane] аккаунтов создано/обновлено: ${res.accounts.length}; board views: ${res.views.map((v) => v.name).join(", ")}`);
-    // сохранить проектные артефакты
-    const docSpace = space || (await docmost.createSpace({ name: projectName, slug }));
-    if (!space) {
-      log(`[docmost] space создан: ${projectName} (${docSpace.id})`);
-    }
-    const homeMd = `# ${projectName} — Project Home\n\n- Plane project: ${planeCfg.baseUrl}/${planeCfg.workspace}/projects/${project.id}/\n- Boards: Kanban and Scrum (views in the project; labels \`board:kanban\`, \`board:scrum\`)\n- Initial team: ${team.length} accounts (each linked to its OpenCode session in account description)\n\n## Guidelines\n- Scrum Guide 2020: Scrum Team typically 10 or fewer, cross-functional; PO, SM, Developers\n- Kanban and Scrum share one Plane project workflow; two saved Board Views filter work items by \`board:\` label\n`;
-    let pageId = prev.docmost?.pageId || null;
-    if (!pageId) {
-      try {
-        const pg = await docmost.importPage(docSpace.id, homeMd, "project-home.md");
-        pageId = pg?.id || pg?.data?.id || null;
-        log(`[docmost] home page создана: ${pageId || "?"}`);
-      } catch (e) {
-        log(`[warn] не удалось создать home page в Docmost: ${e.message}`);
-      }
-    }
+    // страница проекта — в Plane Project Pages (фасад над внутренним API)
+    const pages = await new PlanePagesClient({
+      baseUrl: planeCfg.baseUrl,
+      workspace: planeCfg.workspace,
+      email: adminEmail,
+      password: adminPassword,
+    }).login();
+    const homeHtml = projectHomeHtml({
+      projectName,
+      planeUrl: `${planeCfg.baseUrl}/${planeCfg.workspace}/projects/${project.id}/`,
+      teamCount: team.length,
+    });
+    const ensured = await pages.ensurePage(project.id, {
+      name: `${projectName} — Project Home`,
+      descriptionHtml: homeHtml,
+    });
+    const pageId = ensured.page?.id || null;
+    log(`[plane] project page ${ensured.created ? "создана" : "уже есть"}: ${pageId || "?"}`);
     mkdirSync(projectsDir, { recursive: true });
     const projectState = {
       name: projectName,
@@ -265,8 +275,8 @@ export async function initProject({ root, workspace, name, key, apply = false, l
         labels: { kanban: labelKanban, scrum: labelScrum },
         views: res.views,
         states,
+        pageId,
       },
-      docmost: { baseUrl: dmCfg.baseUrl, spaceId: docSpace.id, slug, pageId },
       team: team,
     };
     writeJson(projStatePath, projectState);
@@ -274,9 +284,9 @@ export async function initProject({ root, workspace, name, key, apply = false, l
   }
 
   // dry-run
-  log(`[dry] Docmost space "${projectName}" (slug ${slug})`);
   log(`[dry] Plane project ${identifier}: ${PROJECT_STATES.map((s) => s.name).join(" → ")}`);
   log(`[dry] labels: board:kanban, board:scrum; views: Scrum (filter board:scrum), Kanban (filter board:kanban)`);
+  log(`[dry] project page: "${projectName} — Project Home" в Plane Project Pages`);
   log(`[dry] initial team: ${team.length} accounts, отдельные пользователи Plane, описание = ссылка на OpenCode-сессию`);
   return { ok: true, dry: true, team, viewsSpec };
 }

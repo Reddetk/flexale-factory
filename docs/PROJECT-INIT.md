@@ -3,12 +3,12 @@
 ## Что делает
 
 Команда: `make project-init-apply NAME=Idea KEY=IDEA` (dry-run — `make project-init NAME=Idea KEY=IDEA`).
-Нужны `.env` (`PLANE_API_KEY`, `PLANE_ADMIN_EMAIL` или `DOCMOST_EMAIL`, `DOCMOST_BASE_URL`, `DOCMOST_EMAIL`, `DOCMOST_PASSWORD`) и запущенные Plane (:8088) и Docmost (:3000). Повторный запуск идемпотентен; состояние — `state/projects/<KEY>.json` (gitignored, там же пароли аккаунтов).
+Нужны `.env` (`PLANE_API_KEY`, `PLANE_ADMIN_EMAIL`, `PLANE_ADMIN_PASSWORD`) и запущенный Plane (:8088). Повторный запуск идемпотентен; состояние — `state/projects/<KEY>.json` (gitignored, там же пароли аккаунтов).
 
 1. **Plane — один проект** `<KEY>` с названием `<NAME>`, набором состояний `To Do, In Progress, In Dev, In Review, In QA, Blocked, Done`, метками `board:kanban` и `board:scrum`.
 2. **Две борды (Saved Board Views) в этом же проекте:** `Kanban` (фильтр по метке `board:kanban`) и `Scrum` (фильтр по метке `board:scrum`); layout `board`, группировка по `state`, пустые группы скрыты.
 3. **Начальная команда:** 10 отдельных аккаунтов Plane (`config/initial-team.json`) — Product Owner, Scrum Master/DoD, BA, SA, UX, UI, Backend, Frontend, QA, DevOps. У каждого свой логин `<key>-<роль>` и пароль; в описании аккаунта (`WorkspaceMember.company_role`) — `OpenCode session: http://127.0.0.1:28894/session/<id>`; имя = animal-title сессии. Пароль в Plane/UI не светится, ссылка на сессию — в профиле участника.
-4. **Docmost:** space `<NAME>` (slug из ключа) и home page `# <NAME> — Project Home` со ссылкой на Plane-проект, списком бордов и команды.
+4. **Project Page в Plane:** страница `<NAME> — Project Home` (`Project Pages`, self-hosted internal API через `src/plane-pages.mjs`: admin email/password + CSRF/cookie-сессия) со ссылкой на Plane-проект, списком бордов и команды. Docmost не используется.
 
 ## Почему одна проект = две борды
 
@@ -19,10 +19,10 @@
 
 ## Проверка (live, 2026-12-27)
 
-Создан тестовый проект `IDEA` / `Idea`: Plane API — проект, 7 состояний, метки, 10 участников; Django shell — 2 `IssueView` (`Kanban`, `Scrum`) с фильтрами по меткам; Docmost API — space `idea` и страница `Idea — Project Home`; ссылки на сессии в `company_role` 10 участников. Повторный запуск не создал дублей.
+Создан тестовый проект `IDEA` / `Idea`: Plane API — проект, 7 состояний, метки, 10 участников; Django shell — 2 `IssueView` (`Kanban`, `Scrum`) с фильтрами по меткам; Plane Project Pages — страница `Idea — Project Home` (`6507e8c9-8a32-437f-844f-ac2655074396`); ссылки на сессии в `company_role` 10 участников. Повторный запуск не создал дублей.
 
 ## Ограничения
 
-- В Plane CE нет публичного API для Views — создаются через `docker exec plane-app-api-1 python manage.py shell` (как и аккаунты).
-- Нужен админ Plane (`PLANE_ADMIN_EMAIL`) и Docker-доступ к контейнеру `plane-app-api-1`.
+- В Plane CE нет публичного API для Views и Pages — Views создаются через `docker exec plane-app-api-1 python manage.py shell`, Project Pages — через `PlanePagesClient` (внутренний API с логином админа и CSRF).
+- Нужны админ Plane (`PLANE_ADMIN_EMAIL`, `PLANE_ADMIN_PASSWORD`) и Docker-доступ к контейнеру `plane-app-api-1` (для Views/аккаунтов).
 - Фабричный проект `FACTORY` использует ту же однопроектную схему (один проект, вью `Kanban`/`Scrum` по меткам `board:kanban`/`board:scrum`, импорт тикетов из `config/plane.json`). `project:init` создаёт новый проект с той же структурой, но конвейер `PlaneBoard`/`bootstrap` пока привязан к одному проекту из `config/plane.json` (`FACTORY`); импорт тикетов в произвольный новый проект — следующий шаг.

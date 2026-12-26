@@ -45,7 +45,8 @@ docker exec plane-app-api-1 python manage.py shell -c "from plane.db.models impo
 ```env
 PLANE_API_KEY=plane_api_...
 PLANE_WEBHOOK_SECRET=plane_wh_...
-PLANE_ADMIN_EMAIL=<email администратора Plane; или используется DOCMOST_EMAIL>
+PLANE_ADMIN_EMAIL=<email администратора Plane>
+PLANE_ADMIN_PASSWORD=<пароль администратора Plane>   # нужен для Project Pages и Board Views (внутренний API)
 ```
 
 ```bash
@@ -79,3 +80,13 @@ node src/cli.mjs serve --workspace ../Diplom --port 4310 --host 0.0.0.0
 6. Webhook принимается и проверяется; при недоставке `serve` раз в 2 с подхватывает активные `dispatch: auto` тикеты опросом.
 
 Ограничение: локальный файл `team/tickets/T-NNNN.md` нужен как описание тикета/план/артефакты для воркеров; **состояние и триггер — в Plane**.
+
+## 4. Документация проекта — Plane Project Pages
+
+Отдельный Docmost не используется: документацию ведём в **Project Pages** самого Plane (self-hosted, v1.5.3).
+Публичный `/api/v1` страницы не покрывает (`404`), поэтому `src/plane-pages.mjs` (`PlanePagesClient`) — наш
+фасад над внутренним API Plane: `GET /auth/get-csrf-token/` → form `POST /auth/sign-in/` (email/пароль,
+cookie `session-id`), затем `GET/POST/PATCH/DELETE /api/workspaces/<slug>/projects/<id>/pages/…`.
+Нужны `PLANE_ADMIN_EMAIL` и `PLANE_ADMIN_PASSWORD` в `.env`; `project:init` создаёт страницу
+`<NAME> — Project Home` в проекте Plane. Для воркеров доступ выдаётся через фасад, а не через
+Plane API-ключ (ключ остаётся у диспетчера/companion).

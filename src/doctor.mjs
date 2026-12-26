@@ -65,7 +65,7 @@ if (existsSync(ocPath)) {
 }
 
 const docker = run("docker", ["--version"]);
-report(docker.ok ? "ok" : "warn", "Docker", docker.out || "не найден (нужен для Docmost/Plane)");
+report(docker.ok ? "ok" : "warn", "Docker", docker.out || "не найден (нужен для Plane self-hosted)");
 
 const wsPath = resolve(ROOT, workspace);
 if (existsSync(wsPath)) {

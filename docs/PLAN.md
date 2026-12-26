@@ -16,7 +16,7 @@
 - Проверка соответствия ролей и досок — `boards:check` (входит в `check`).
 - `discovery-researcher` добавлен: Kanban, `browse` (аккаунт пользователя в Chrome) + `open-notebook`, источники Science/Forbes/Nature/MIT TR/HBR. Готовые шаблоны для сверки/замены: `vercel-labs/lead-agent`, `aws-samples/sample-agentcore-deep-research`, Google Gemini Deep Research (hosted).
 - Эпик-матрица: `config/epics.json` + `epics:check` (эпик → user story с GWT AC → role/area/sprint/tickets). Пустая — заполняется из существующих эпиков/стори; Sprint Planning берёт `sprint: null`.
-- Документация: `deploy/docmost/` (Docmost, AGPL-3.0) — локальный аналог Confluence, поднимается `docker compose up -d` после заполнения `.env`.
+- Документация: **Plane Project Pages** (`src/plane-pages.mjs` — фасад над внутренним API Plane: логин админа, CSRF/cookie, CRUD страниц проекта); `project:init` создаёт страницу `<NAME> — Project Home`. Отдельный Docmost не используется.
 
 ## 1. Что уже сделано
 

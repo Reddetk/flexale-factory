@@ -223,7 +223,15 @@ export class Dispatcher {
     return st;
   }
   resolveWorkerSlot(ticketFields) {
-    const owner = ticketFields.owner || "";
+    const OWNER_ALIASES = {
+      "product-owner": "product-manager",
+      developer: "backend-dev",
+      designer: "ui-designer",
+      researcher: "discovery-researcher",
+      orchestrator: "product-manager",
+    };
+    const rawOwner = ticketFields.owner || "";
+    const owner = OWNER_ALIASES[rawOwner] || rawOwner;
     const area = ticketFields.area || ticketFields.slot || "";
     const candidates = [area, owner].filter(Boolean);
     for (const c of candidates) {
@@ -232,8 +240,12 @@ export class Dispatcher {
     if (owner) {
       const matches = this.slots.filter((s) => s.position === owner);
       if (matches.length === 1) return matches[0];
+      if (matches.length > 1) {
+        const active = matches.filter((s) => this.slotState(s.id)?.status === "active");
+        if (active.length) return active[0];
+      }
     }
-    throw new Error(`не выбран слот: укажи area=<slot-id> или owner=<слот или позиция с 1 слотом> (owner=${owner || "?"})`);
+    throw new Error(`не выбран слот: укажи area=<slot-id> или owner=<слот или позиция с 1 слотом> (owner=${rawOwner || "?"})`);
   }
   async ask(sessionID, text) {
     const since = Date.now() - 1000;

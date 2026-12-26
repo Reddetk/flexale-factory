@@ -82,20 +82,25 @@ make test            # unit-тесты (Node >= 22)
     R-07 — архитектура/ADR) и `config/criteria/dod.json` (owner `dod-agent`, 10 пунктов);
     `criteria:check` проверяет раздельность владельцев/gates/пунктов.
 - `config/plane.json`, `src/plane.mjs`, `src/plane-board.mjs`, `src/plane-bootstrap.mjs` — **Plane как
-  источник истины тикетов**: один проект `FACTORY` с общим набором состояний, метки
-  `board:kanban`/`board:scrum`/`factory-auto`, две Saved Board-вью `Kanban`/`Scrum` в этом же проекте;
-  `plane:bootstrap --apply` идемпотентно создаёт проект/состояния/метки/вью и импортирует
-  `team/tickets/T-*.md` (215 шт.) с mapping `T-NNNN → {issueId, projectId, board, state}` в
-  `state/plane-tickets.json`; `plane:status` проверяет. Webhook `/hooks/plane` (HMAC) будит `serve`;
-  диспетчер читает state из Plane API и переводит issue только после `pass` companion.
+  источник истины тикетов**: один проект `FACTORY` с общим набором состояний, features
+  `module/cycle/views/pages=true`, 17 меток (`board:kanban`/`board:scrum`, `factory-auto`, `type:*`,
+  `priority:P0..P3`), 3 Saved View (`Kanban`, `Scrum`, `All work items`), модули и циклы;
+  `plane:bootstrap --apply` идемпотентно создаёт структуру и импортирует `team/tickets/T-*.md`
+  (215 шт.) с mapping `T-NNNN → {issueId, projectId, board, state}` в `state/plane-tickets.json`;
+  `plane:status` проверяет проект/метки/модули/циклы/issues. **Автоматизация:** webhook
+  `/hooks/plane` (HMAC) — основной триггер: payload `issue` (`data.id`, `data.state.name`) находит
+  тикет через `findByIssueId`, edge-trigger (`state/runner-seen.json`) запускает фазу при смене
+  состояния; polling fallback — раз в `factory.planePollMs` (5 мин); `dispatch: manual` — opt-out.
+  Диспетчер читает state из Plane API и переводит issue только после `pass` companion.
 - `src/plane-pages.mjs` — **Project Pages в Plane** (self-hosted v1.5.3): фасад `PlanePagesClient`
   над внутренним API Plane (CSRF/login админа, cookie-сессия, `GET/POST/PATCH/DELETE` страниц
   проекта, `ensurePage`); `project:init` создаёт Project Page `<NAME> — Project Home`. Нужны
   `PLANE_ADMIN_EMAIL`, `PLANE_ADMIN_PASSWORD`.
 - `src/project-init.mjs` + `config/initial-team.json` — **инициализация проекта с нуля**:
-  один Plane-проект (7 состояний, метки, 2 Board-вью), 10 отдельных Plane-аккаунтов команды
-  (каждый = OpenCode-сессия; в `company_role` ссылка на сессию), Project Page в Plane; состав — по
-  Scrum Guide 2020 (≤10). Подробно — `docs/PROJECT-INIT.md`.
+  один Plane-проект (7 состояний, features `module/cycle/views/pages=true`, 17 меток, 3 View:
+  `Kanban`/`Scrum`/`All work items`, 4 стартовых модуля, стартовый цикл `S-01`), 10 отдельных
+  Plane-аккаунтов команды (каждый = OpenCode-сессия; в `company_role` ссылка на сессию), Project
+  Page в Plane; состав — по Scrum Guide 2020 (≤10). Подробно — `docs/PROJECT-INIT.md`.
 - `config/adrs.json`, `src/adr.mjs`, `workspace-template/team/frames/architect.md`,
   `workspace-template/team/adr/` — **архитекторы и ADR**: `architect` на Kanban, PBR `Review`
   параллельно с SA; `team/adr/PRINCIPLES.md` (`P-01…P-07`), шаблон `ADR-0000-template.md`, реестр

@@ -78,6 +78,40 @@ export class PlaneBoard {
     return item;
   }
 
+  findByIssueId(issueId) {
+    for (const [ticketId, m] of Object.entries(this.mapping.tickets || {})) {
+      if (m.issueId === issueId) return { ticketId, ...m };
+    }
+    return null;
+  }
+
+  async refreshMapped() {
+    const items = new Map();
+    if (!this.project?.id) return items;
+    const issues = await this.client.listAllIssues(this.project.id);
+    const byId = new Map(issues.map((i) => [i.id, i]));
+    for (const [ticketId, m] of Object.entries(this.mapping.tickets || {})) {
+      if (m.projectId !== this.project.id || !m.board) continue;
+      const issue = byId.get(m.issueId);
+      if (!issue) continue;
+      const st = this.statesById[issue.state];
+      const item = {
+        ticketId,
+        issueId: m.issueId,
+        projectId: m.projectId,
+        board: m.board,
+        stateId: issue.state,
+        stateName: st ? st.name : m.state || "",
+        name: issue.name || "",
+        labels: issue.labels || [],
+      };
+      if (item.stateName && m.state !== item.stateName) m.state = item.stateName;
+      this.ticketCache.set(ticketId, item);
+      items.set(ticketId, item);
+    }
+    return items;
+  }
+
   ticket(ticketId) {
     const cached = this.ticketCache.get(ticketId);
     if (cached) return cached;

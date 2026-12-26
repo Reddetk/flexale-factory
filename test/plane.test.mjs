@@ -89,3 +89,20 @@ test("plane config: one project, two board labels, no legacy project split", () 
   assert.equal(cfg.projects, undefined);
   assert.deepEqual(cfg.labels.boards, { kanban: "board:kanban", sprint: "board:scrum" });
 });
+
+test("PlaneBoard.findByIssueId finds ticket mapping for webhook payload", () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-map-"));
+  try {
+    mkdirSync(join(dir, "state"), { recursive: true });
+    writeFileSync(
+      join(dir, "state", "plane-tickets.json"),
+      JSON.stringify({ tickets: { "T-7": { issueId: "issue-1", projectId: "p1", board: "sprint", state: "In Dev" } } }),
+      "utf8",
+    );
+    const pb = new PlaneBoard({ root: dir, client: {}, cfg: { workspace: "w", project: { identifier: "FACTORY" } } });
+    assert.deepEqual(pb.findByIssueId("issue-1"), { ticketId: "T-7", issueId: "issue-1", projectId: "p1", board: "sprint", state: "In Dev" });
+    assert.equal(pb.findByIssueId("missing"), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

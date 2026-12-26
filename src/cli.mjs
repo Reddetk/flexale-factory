@@ -15,7 +15,7 @@ import { validateChangeRequests } from "./change-requests.mjs";
 import { validateSprintTypes, validateSprints } from "./sprints.mjs";
 import { validateCeremonies } from "./ceremonies.mjs";
 import { validateRefinement, refinementBoard } from "./refinement.mjs";
-import { createPlaneForFactory, ensureProject, ensureStates, ensureLabel, ensureProjectViews, importTickets, PROJECT_STATES, BOARD_LABELS } from "./plane-bootstrap.mjs";
+import { createPlaneForFactory, ensureProject, ensureStates, ensurePlaneStructure, deriveProjectStructure, importTickets, PROJECT_STATES, LABEL_DEFS, PROJECT_VIEWS } from "./plane-bootstrap.mjs";
 import { PlaneBoard } from "./plane-board.mjs";
 import { initProject } from "./project-init.mjs";
 import { initWorkspace, checkWorkspace } from "./workspace.mjs";
@@ -731,12 +731,16 @@ async function cmdPlaneStatus(flags) {
   const states = await client.listStates(p.id);
   const labels = await client.listLabels(p.id);
   const issues = await client.listAllIssues(p.id);
+  const modulesRes = await client.request("GET", `/workspaces/${planeCfg.workspace}/projects/${p.id}/modules/`);
+  const cyclesRes = await client.request("GET", `/workspaces/${planeCfg.workspace}/projects/${p.id}/cycles/`);
+  const modules = modulesRes?.results || modulesRes || [];
+  const cycles = cyclesRes?.results || cyclesRes || [];
   const missing = PROJECT_STATES.map((s) => s.name).filter((n) => !states.some((s) => s.name === n));
-  const needLabels = [planeCfg.labels?.auto || "factory-auto", ...Object.values(BOARD_LABELS)];
+  const needLabels = LABEL_DEFS.map((l) => l.name);
   const missingLabels = needLabels.filter((n) => !labels.some((l) => l.name === n));
   const ok = !missing.length && !missingLabels.length;
   console.log(
-    `[${ok ? "ok" : "FAIL"}] Plane ${p.identifier}: ${p.name} (${p.id}) states=[${states.map((s) => s.name).join(", ")}] labels=[${labels.map((l) => l.name).join(", ")}] issues=${issues.length}${missing.length ? " missing=" + missing.join(",") : ""}${missingLabels.length ? " missingLabels=" + missingLabels.join(",") : ""}`,
+    `[${ok ? "ok" : "FAIL"}] Plane ${p.identifier}: ${p.name} (${p.id}) states=[${states.map((s) => s.name).join(", ")}] labels=${labels.length}/${needLabels.length} modules=${modules.length} cycles=${cycles.length} issues=${issues.length}${missing.length ? " missing=" + missing.join(",") : ""}${missingLabels.length ? " missingLabels=" + missingLabels.join(",") : ""}`,
   );
   return ok ? 0 : 1;
 }
@@ -747,26 +751,26 @@ async function cmdPlaneBootstrap(flags) {
   const log = (m) => console.log(m);
   const project = await ensureProject(client, planeCfg.project || {}, apply, log);
   const statesByName = project.id ? await ensureStates(client, project, PROJECT_STATES, apply, log) : {};
-  const labels = { auto: null, boards: {} };
-  if (project.id) {
-    labels.auto = await ensureLabel(client, project.id, planeCfg.labels?.auto || "factory-auto", apply, log);
-    for (const [board, labelName] of Object.entries(BOARD_LABELS)) {
-      labels.boards[board] = await ensureLabel(client, project.id, labelName, apply, log);
-    }
-  }
+  const { modules, cycles } = deriveProjectStructure({ workspace });
+  let labels = {};
   if (apply && project.id) {
     const adminEmail = process.env.PLANE_ADMIN_EMAIL || process.env.PLANE_EMAIL || "";
-    if (!adminEmail) throw new Error("PLANE_ADMIN_EMAIL не задан — нужен для Board Views");
-    const res = ensureProjectViews({
+    if (!adminEmail) throw new Error("PLANE_ADMIN_EMAIL не задан — нужен для Views/Modules/Cycles");
+    const res = ensurePlaneStructure({
       workspace: planeCfg.workspace,
       identifier: project.identifier,
       adminEmail,
-      views: [
-        { name: "Kanban", description: "Kanban board (support roles): label board:kanban", labelId: labels.boards.kanban.id },
-        { name: "Scrum", description: "Scrum board (sprint conveyor): label board:scrum", labelId: labels.boards.sprint.id },
-      ],
+      labels: LABEL_DEFS,
+      modules,
+      cycles,
+      views: PROJECT_VIEWS,
     });
-    log(`[plane] board views: ${res.views.map((v) => v.name).join(", ")}`);
+    labels = res.labels;
+    log(
+      `[plane] features: ${Object.entries(res.features).map(([k, v]) => `${k}=${v}`).join(", ")}; labels=${Object.keys(res.labels).length}; modules=${res.modules.length}; cycles=${res.cycles.length}; views=${res.views.map((v) => v.name).join(", ")}`,
+    );
+  } else {
+    log(`[dry] структура: labels=${LABEL_DEFS.length}; modules=${modules.length}; cycles=${cycles.length}; views=${PROJECT_VIEWS.map((v) => v.name).join(", ")}; features module/cycle/views/pages=true`);
   }
   const imp = await importTickets({
     client,

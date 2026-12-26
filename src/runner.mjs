@@ -59,9 +59,9 @@ export function ingestInbox({ root, workspace, factory, log = () => {} }) {
   return moved;
 }
 
-export async function tickOnce({ dispatcher, workspace, factory, ingest = true, busy = new Set(), log = () => {} }) {
+export async function tickOnce({ dispatcher, workspace, factory, ingest = true, busy = new Set(), log = () => {}, eventItem = null, scanPlane = true }) {
   autoFinishTeach({ dispatcher, factory, log });
-  if (ingest) ingestInbox({ root: dispatcher.root, workspace, factory, log });
+  if (ingest && !eventItem) ingestInbox({ root: dispatcher.root, workspace, factory, log });
   const ticketsDir = join(workspace, "team", "tickets");
   if (!existsSync(ticketsDir)) return [];
   const triggered = [];
@@ -69,6 +69,7 @@ export async function tickOnce({ dispatcher, workspace, factory, ingest = true, 
   const runTicket = async (ticketId, phase, stateLabel) => {
     if (busy.has(ticketId)) return;
     const run = dispatcher.readRun(ticketId);
+    if (phase === "close" && !Object.keys(run.phases || {}).length) return;
     const st = run.phases?.[phase]?.status;
     if (st === "done" || st === "blocked") return;
     busy.add(ticketId);
@@ -102,18 +103,67 @@ export async function tickOnce({ dispatcher, workspace, factory, ingest = true, 
     await runTicket(ticketId, phase, stateValue);
   };
 
-  // Плановый режим: состояние/проект тикета читаются из Plane (источник истины — доска Plane)
+  // Плановый режим: состояние тикета читается из Plane (источник истины — доска Plane).
+  // Основной триггер — webhook issue (eventItem); polling раз в N секунд — fallback.
+  // Срабатывание на смену состояния (edge-trigger); dispatch: manual — opt-out.
   if (dispatcher.planeBoard) {
+    const seenPath = join(dispatcher.root, "state", "runner-seen.json");
+    const serialized = existsSync(seenPath) ? readFileSync(seenPath, "utf8") : "";
+    let seen = {};
+    try {
+      seen = serialized ? JSON.parse(serialized) : {};
+    } catch {
+      seen = {};
+    }
+    const persistSeen = () => {
+      mkdirSync(join(dispatcher.root, "state"), { recursive: true });
+      writeFileSync(seenPath, JSON.stringify(seen, null, 2) + "\n", "utf8");
+    };
+    if (!serialized) {
+      // Базовое состояние берём из mapping/локального зеркала — без тяжёлого обхода всех issues.
+      for (const [ticketId, m] of Object.entries(dispatcher.planeBoard.mapping?.tickets || {})) {
+        seen[ticketId] = m.state || "";
+      }
+      persistSeen();
+    }
+
+    if (eventItem) {
+      if (busy.has(eventItem.ticketId)) return triggered;
+      const tf = join(ticketsDir, `${eventItem.ticketId}.md`);
+      if (!existsSync(tf)) return triggered;
+      const fm = parseFrontMatter(readFileSync(tf, "utf8")).fields;
+      if (fm.dispatch === "manual") return triggered;
+      if (seen[eventItem.ticketId] === eventItem.stateName) return triggered;
+      seen[eventItem.ticketId] = eventItem.stateName;
+      persistSeen();
+      const mapped = dispatcher.planeBoard.mapping?.tickets?.[eventItem.ticketId];
+      if (mapped && mapped.state !== eventItem.stateName) {
+        mapped.state = eventItem.stateName;
+        dispatcher.planeBoard.saveMapping?.();
+      }
+      if (!Object.keys(dispatcher.planeBoard.statesByName || {}).length) await dispatcher.planeBoard.syncLight();
+      await processTicket(eventItem.ticketId, fm, eventItem.stateName, eventItem.board);
+      return triggered;
+    }
+
+    if (!scanPlane) return triggered;
     await dispatcher.planeBoard.syncLight();
+    const items = await dispatcher.planeBoard.refreshMapped();
+    let seenChanged = false;
     for (const name of readdirSync(ticketsDir)) {
       if (!/^T-\d{4}\.md$/.test(name)) continue;
       const tf = join(ticketsDir, name);
       const fm = parseFrontMatter(readFileSync(tf, "utf8")).fields;
-      if (fm.dispatch !== "auto") continue;
-      const item = await dispatcher.planeBoard.refreshTicket(fm.ticket);
+      if (fm.dispatch === "manual") continue;
+      const item = items.get(fm.ticket);
       if (!item) continue;
+      const prev = seen[item.ticketId];
+      if (prev === item.stateName) continue;
+      seen[item.ticketId] = item.stateName;
+      seenChanged = true;
       await processTicket(item.ticketId, fm, item.stateName, item.board);
     }
+    if (seenChanged) persistSeen();
     return triggered;
   }
 
@@ -209,6 +259,19 @@ function readBody(req) {
 
 export function startServer({ dispatcher, factory, workspace, port = 4310, host = "127.0.0.1", intervalMs = 2000, log = () => {} }) {
   const busy = new Set();
+  let scanning = false;
+  const enqueueTick = (opts = {}) => {
+    const fullScan = !opts.eventItem && opts.scanPlane !== false;
+    if (fullScan) {
+      if (scanning) return;
+      scanning = true;
+    }
+    tickOnce({ dispatcher, workspace, factory, busy, log, ...opts })
+      .catch((e) => log(`[tick] error: ${e.message}`))
+      .finally(() => {
+        if (fullScan) scanning = false;
+      });
+  };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
     const send = (code, obj) => {
@@ -243,8 +306,23 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
           return send(400, { error: "bad json" });
         }
         if (dispatcher.planeBoard) {
-          send(202, { accepted: true, source: "plane", event: req.headers["x-plane-event"] || "" });
-          tickOnce({ dispatcher, workspace, factory, busy, ingest: false, log }).catch((e) => log(`[plane] tick error: ${e.message}`));
+          let eventItem = null;
+          const issue = payload?.event === "issue" ? payload.data : null;
+          if (issue?.id) {
+            const m = dispatcher.planeBoard.findByIssueId(issue.id);
+            if (m) {
+              eventItem = {
+                ticketId: m.ticketId,
+                issueId: m.issueId,
+                projectId: m.projectId,
+                board: m.board,
+                stateName: issue.state?.name || m.state || "",
+                stateId: issue.state?.id || null,
+              };
+            }
+          }
+          send(202, { accepted: true, source: "plane", event: req.headers["x-plane-event"] || "", ticket: eventItem?.ticketId || null, state: eventItem?.stateName || null });
+          enqueueTick({ eventItem, scanPlane: false });
           return;
         }
         const ev = planeEventToDispatch(payload, factory, req.headers);
@@ -306,8 +384,19 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
       send(500, { error: e.message });
     }
   });
+  const planePollMs = Number(factory.planePollMs || 300000);
+  let lastPlaneScan = Date.now();
   const timer = setInterval(() => {
-    tickOnce({ dispatcher, workspace, factory, busy, log }).catch((e) => log(`[tick] error: ${e.message}`));
+    if (dispatcher.planeBoard) {
+      if (Date.now() - lastPlaneScan >= planePollMs) {
+        lastPlaneScan = Date.now();
+        enqueueTick({ scanPlane: true });
+      } else {
+        enqueueTick({ scanPlane: false, ingest: true });
+      }
+    } else {
+      enqueueTick();
+    }
   }, intervalMs);
   timer.unref?.();
   server.listen(port, host);

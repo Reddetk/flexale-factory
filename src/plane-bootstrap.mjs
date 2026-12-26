@@ -18,6 +18,38 @@ export const PROJECT_STATES = [
 ];
 export const BOARD_LABELS = { kanban: "board:kanban", sprint: "board:scrum" };
 
+export const LABEL_DEFS = [
+  { name: "factory-auto", color: "#10b981" },
+  { name: "board:kanban", color: "#3b82f6" },
+  { name: "board:scrum", color: "#8b5cf6" },
+  { name: "type:story", color: "#22c55e" },
+  { name: "type:task", color: "#6b7280" },
+  { name: "type:bug", color: "#ef4444" },
+  { name: "type:spike", color: "#f59e0b" },
+  { name: "type:adr", color: "#0ea5e9" },
+  { name: "type:audit", color: "#a855f7" },
+  { name: "type:verdict", color: "#14b8a6" },
+  { name: "type:evidence", color: "#84cc16" },
+  { name: "type:change_request", color: "#f97316" },
+  { name: "type:tech_debt", color: "#d97706" },
+  { name: "priority:P0", color: "#dc2626" },
+  { name: "priority:P1", color: "#ea580c" },
+  { name: "priority:P2", color: "#ca8a04" },
+  { name: "priority:P3", color: "#64748b" },
+];
+export const STARTER_MODULES = [
+  { name: "Discovery & Requirements", description: "PBR, user stories, AC, BPMN, change requests" },
+  { name: "Architecture & ADR", description: "Принципы, границы, паттерны, ADR" },
+  { name: "Implementation", description: "Frontend/backend инкременты по спринтам" },
+  { name: "QA & Acceptance", description: "Проверки, evidence, приёмка" },
+];
+export const STARTER_CYCLES = [{ name: "S-01", description: "Первый цикл (Sprint 1)" }];
+export const PROJECT_VIEWS = [
+  { name: "Kanban", description: "Kanban board (support roles): label board:kanban", labelName: "board:kanban", layout: "board" },
+  { name: "Scrum", description: "Scrum board (sprint conveyor): label board:scrum", labelName: "board:scrum", layout: "board" },
+  { name: "All work items", description: "Все work items проекта", labelName: null, layout: "list" },
+];
+
 const SPRINT_STATE_MAP = {
   "to do": "To Do",
   backlog: "To Do",
@@ -185,31 +217,103 @@ function runPlanePython(code, timeout = 120000) {
   return JSON.parse(m[1]);
 }
 
-// Saved Board View в Plane CE создаются только внутренним API/ORM (публичного API для views нет).
-export function ensureProjectViews({ workspace, identifier, adminEmail, views }) {
-  const payload = JSON.stringify({ workspace, identifier, adminEmail, views }).replace(/'''/g, "\\'\\'\\'");
+// Единая структура проекта Plane: features, метки (полная таксономия), модули, циклы и Board-вью.
+// Saved Views/модули/циклы создаются через внутренний ORM (публичный API v1.5.3 не покрывает Views).
+export function ensurePlaneStructure({ workspace, identifier, adminEmail, labels = LABEL_DEFS, modules = [], cycles = [], views = [] }) {
+  const payload = JSON.stringify({ workspace, identifier, adminEmail, labels, modules, cycles, views }).replace(/'''/g, "\\'\\'\\'");
   const py = `
 import json
-from plane.db.models import User, Workspace, Project, IssueView
+from plane.db.models import User, Workspace, Project, Label, IssueView, Module, Cycle
 from plane.utils.issue_filters import issue_filters
 
 DATA = json.loads(r'''${payload}''')
 ws = Workspace.objects.get(slug=DATA["workspace"])
 proj = Project.objects.get(workspace=ws, identifier=DATA["identifier"])
 admin = User.objects.get(email=DATA["adminEmail"])
+proj.module_view = True
+proj.cycle_view = True
+proj.issue_views_view = True
+proj.page_view = True
+proj.updated_by = admin
+proj.save()
+labels = {}
+for l in DATA["labels"]:
+    obj = Label.all_objects.filter(workspace=ws, project=proj, name=l["name"]).order_by("-deleted_at").first()
+    if obj is None:
+        obj = Label(workspace=ws, project=proj, name=l["name"], color=l["color"], created_by=admin, updated_by=admin)
+    obj.deleted_at = None
+    obj.color = l["color"]
+    obj.updated_by = admin
+    obj.save()
+    labels[l["name"]] = str(obj.id)
+modules = []
+for m in DATA["modules"]:
+    obj = Module.objects.filter(workspace=ws, project=proj, name=m["name"], deleted_at__isnull=True).first()
+    if obj is None:
+        obj = Module.objects.create(workspace=ws, project=proj, name=m["name"], description=m.get("description", ""), created_by=admin, updated_by=admin)
+    modules.append({"name": m["name"], "id": str(obj.id)})
+cycles = []
+for c in DATA["cycles"]:
+    obj = Cycle.objects.filter(workspace=ws, project=proj, name=c["name"], deleted_at__isnull=True).first()
+    if obj is None:
+        obj = Cycle.objects.create(workspace=ws, project=proj, name=c["name"], description=c.get("description", ""), owned_by=admin, created_by=admin, updated_by=admin)
+    cycles.append({"name": c["name"], "id": str(obj.id)})
 views = []
+dp = {"assignee": True, "attachment_count": True, "created_on": True, "due_date": True, "estimate": True, "key": True, "labels": True, "link": True, "priority": True, "start_date": True, "state": True, "sub_issue_count": True, "updated_on": True}
 for v in DATA["views"]:
-    filt = {"labels": [v["labelId"]]}
-    query = issue_filters(filt, "POST")
-    df = {"layout": "board", "group_by": "state", "order_by": "sort_order", "sub_issue": False, "sub_group_by": None, "show_empty_groups": False, "calendar": {"layout": "month", "show_weekends": False}}
+    label_name = v.get("labelName")
+    filt = {"labels": [labels[label_name]]} if label_name and labels.get(label_name) else {}
+    query = issue_filters(filt, "POST") if filt else {}
+    df = {"layout": "board" if v.get("layout", "board") == "board" else "list", "group_by": "state" if v.get("layout", "board") == "board" else None, "order_by": "sort_order", "sub_issue": False, "sub_group_by": None, "show_empty_groups": False, "calendar": {"layout": "month", "show_weekends": False}}
     obj, created = IssueView.objects.update_or_create(
         workspace=ws, project=proj, name=v["name"],
-        defaults={"description": v.get("description", ""), "filters": filt, "query": query, "display_filters": df, "display_properties": {}, "access": 1, "owned_by": admin, "created_by": admin, "updated_by": admin}
+        defaults={"description": v.get("description", ""), "filters": filt, "query": query, "display_filters": df, "display_properties": dp, "access": 1, "owned_by": admin, "created_by": admin, "updated_by": admin}
     )
     views.append({"name": v["name"], "id": str(obj.id), "created": created})
-print("RESULT_JSON=" + json.dumps({"views": views}))
+print("RESULT_JSON=" + json.dumps({"features": {"module_view": proj.module_view, "cycle_view": proj.cycle_view, "issue_views_view": proj.issue_views_view, "page_view": proj.page_view}, "labels": labels, "modules": modules, "cycles": cycles, "views": views}))
 `;
   return runPlanePython(py);
+}
+
+export function deriveProjectStructure({ workspace }) {
+  const ticketsDir = join(workspace, "team", "tickets");
+  const modules = new Map();
+  const cycles = new Set();
+  if (existsSync(ticketsDir)) {
+    for (const f of readdirSync(ticketsDir).filter((x) => /^T-\d{4}\.md$/.test(x))) {
+      const { fields } = parseFrontMatter(readFileSync(join(ticketsDir, f), "utf8"));
+      const parent = String(fields.parent || "");
+      const em = /E-\d+/.exec(parent);
+      if (em && !modules.has(em[0])) modules.set(em[0], { name: em[0], description: String(fields.title || em[0]).slice(0, 200) });
+      const sm = /\bS-\d+\b/.exec(`${fields.title || ""} ${fields.sprint || ""}`);
+      if (sm) cycles.add(sm[0]);
+    }
+  }
+  const sprintsDir = join(workspace, "sprints");
+  if (existsSync(sprintsDir)) {
+    for (const d of readdirSync(sprintsDir)) {
+      const m = /^S-\d+/.exec(d);
+      if (m) cycles.add(m[0]);
+    }
+  }
+  const mods = modules.size ? [...modules.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })) : STARTER_MODULES;
+  const cycNames = [...cycles].sort((a, b) => Number(a.slice(2)) - Number(b.slice(2)));
+  const cyc = cycNames.length ? cycNames.map((name) => ({ name, description: `Спринт ${name}` })) : STARTER_CYCLES;
+  return { modules: mods, cycles: cyc };
+}
+
+function ticketLabelIds(fields, board, labels) {
+  const ids = [];
+  const add = (name) => {
+    const v = labels?.[name];
+    const id = typeof v === "string" ? v : v?.id;
+    if (id && !ids.includes(id)) ids.push(id);
+  };
+  add(BOARD_LABELS[board]);
+  if (fields.dispatch !== "manual") add("factory-auto");
+  if (fields.type) add(`type:${fields.type}`);
+  if (fields.priority) add(`priority:${fields.priority}`);
+  return ids;
 }
 
 export async function importTickets({
@@ -245,8 +349,16 @@ export async function importTickets({
     const { fields, body } = parseFrontMatter(text);
     const ticketId = fields.ticket || f.replace(".md", "");
     const board = planeBoardForTicket(fields, slots, boards);
+    const labelIds = ticketLabelIds(fields, board, labels);
     const prev = mapping.tickets[ticketId];
     if (prev && prev.projectId === project.id && prev.issueId && prev.board) {
+      if (apply && labelIds.length) {
+        try {
+          await client.updateIssue(project.id, prev.issueId, { labels: labelIds });
+        } catch (e) {
+          log(`[warn] ${ticketId}: метки не обновлены (${e.message})`);
+        }
+      }
       skipped++;
       continue;
     }
@@ -254,6 +366,13 @@ export async function importTickets({
     const existingIssue = existing.get(ticketId);
     if (existingIssue) {
       mapping.tickets[ticketId] = { issueId: existingIssue.id, projectId: project.id, board, state: stateName };
+      if (apply && labelIds.length) {
+        try {
+          await client.updateIssue(project.id, existingIssue.id, { labels: labelIds });
+        } catch (e) {
+          log(`[warn] ${ticketId}: метки не обновлены (${e.message})`);
+        }
+      }
       skipped++;
       continue;
     }
@@ -263,10 +382,6 @@ export async function importTickets({
     }
     const stateId = statesByName?.[stateName];
     if (!stateId) throw new Error(`Plane: состояние "${stateName}" не найдено в проекте ${project.identifier}`);
-    const labelIds = [];
-    if (fields.dispatch === "auto" && labels?.auto?.id) labelIds.push(labels.auto.id);
-    const boardLabel = labels?.boards?.[board]?.id;
-    if (boardLabel) labelIds.push(boardLabel);
     const payload = {
       name: `${ticketId} ${fields.title || ""}`.trim(),
       description_html: textToHtml(`type: ${fields.type || ""}\nowner: ${fields.owner || ""}\nstate_orig: ${fields.state || ""}\n\n${body}`),

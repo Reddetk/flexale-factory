@@ -8,7 +8,7 @@ import { hireSlot, installAgentFiles, readWorkplaceState } from "./hire.mjs";
 import { expandSlots, loadKnownMcp } from "./workplaces.mjs";
 import { resolveAlias, loadJson } from "./models.mjs";
 import { loadGlobalDenyRules } from "./opencode.mjs";
-import { ensureStates, ensureLabel, PROJECT_STATES } from "./plane-bootstrap.mjs";
+import { ensureStates, PROJECT_STATES, ensurePlaneStructure, LABEL_DEFS, STARTER_MODULES, STARTER_CYCLES, PROJECT_VIEWS } from "./plane-bootstrap.mjs";
 import { PlanePagesClient, planePagesConfigFromEnv } from "./plane-pages.mjs";
 
 export { PROJECT_STATES };
@@ -51,19 +51,17 @@ function runPlanePython(code, timeout = 120000) {
   return JSON.parse(m[1]);
 }
 
-function planeAccountsAndViews(data) {
+function planeAccounts(data) {
   const payload = JSON.stringify(data).replace(/'''/g, "\\'\\'\\'");
   const py = `
 import json
-from plane.db.models import User, Profile, Workspace, WorkspaceMember, Project, ProjectMember, IssueView
-from plane.utils.issue_filters import issue_filters
+from plane.db.models import User, Profile, Workspace, WorkspaceMember, Project, ProjectMember
 
 DATA = json.loads(r'''${payload}''')
 ws = Workspace.objects.get(slug=DATA["workspace"])
 proj = Project.objects.get(workspace=ws, identifier=DATA["identifier"])
 admin = User.objects.get(email=DATA["adminEmail"])
 accounts = []
-views = []
 for m in DATA["members"]:
     u = User.objects.filter(email__iexact=m["email"]).first()
     if u is None:
@@ -86,19 +84,7 @@ for m in DATA["members"]:
     pm.is_active = True
     pm.save()
     accounts.append({"email": u.email, "userId": str(u.id), "username": u.username})
-for v in DATA["views"]:
-    filt = {"labels": [v["labelId"]]}
-    try:
-        query = issue_filters(filt, "POST")
-    except Exception:
-        query = {}
-    df = {"layout": "board", "group_by": "state", "order_by": "sort_order", "sub_issue": False, "sub_group_by": None, "show_empty_groups": False, "calendar": {"layout": "month", "show_weekends": False}}
-    obj, created = IssueView.objects.update_or_create(
-        workspace=ws, project=proj, name=v["name"],
-        defaults={"description": v.get("description", ""), "filters": filt, "query": query, "display_filters": df, "display_properties": {}, "access": 1, "owned_by": admin, "created_by": admin, "updated_by": admin}
-    )
-    views.append({"name": v["name"], "id": str(obj.id), "created": created})
-print("RESULT_JSON=" + json.dumps({"accounts": accounts, "views": views}))
+print("RESULT_JSON=" + json.dumps({"accounts": accounts}))
 `;
   return runPlanePython(py);
 }
@@ -131,12 +117,6 @@ export async function initProject({ root, workspace, name, key, apply = false, l
   }
   let states = null;
   if (project?.id && apply) states = await ensureStates(plane, project, PROJECT_STATES, true, log);
-  let labelKanban = null;
-  let labelScrum = null;
-  if (project?.id && apply) {
-    labelKanban = await ensureLabel(plane, project.id, "board:kanban", true, log);
-    labelScrum = await ensureLabel(plane, project.id, "board:scrum", true, log);
-  }
 
   // OpenCode-сессии для команды и ссылки
   const opencode = new OpenCodeClient();
@@ -213,16 +193,23 @@ export async function initProject({ root, workspace, name, key, apply = false, l
     log(`[team] ${m.role}: ${email} (${username}) -> ${sessionTitle || "сессия будет создана"} | ${link || "ссылка после создания сессии"}`);
   }
 
-  // Views + аккаунты в одном Python-заходе внутри Plane
-  const viewsSpec = [
-    { name: "Scrum", description: "Scrum board (sprint conveyor): work items with label board:scrum", label: "board:scrum" },
-    { name: "Kanban", description: "Kanban board (support roles): work items with label board:kanban", label: "board:kanban" },
-  ];
   if (apply) {
     const pagesCfg = planePagesConfigFromEnv({ ...env, PLANE_BASE_URL: planeCfg.baseUrl, PLANE_WORKSPACE: planeCfg.workspace });
     const adminEmail = pagesCfg.email;
     const adminPassword = pagesCfg.password;
     if (!adminEmail || !adminPassword) throw new Error("PLANE_ADMIN_EMAIL/PLANE_ADMIN_PASSWORD не заданы (env/.env)");
+    const structure = ensurePlaneStructure({
+      workspace: planeCfg.workspace,
+      identifier,
+      adminEmail,
+      labels: LABEL_DEFS,
+      modules: STARTER_MODULES,
+      cycles: STARTER_CYCLES,
+      views: PROJECT_VIEWS,
+    });
+    log(
+      `[plane] features: ${Object.entries(structure.features).map(([k, v]) => `${k}=${v}`).join(", ")}; labels=${Object.keys(structure.labels).length}; modules=${structure.modules.length}; cycles=${structure.cycles.length}; views=${structure.views.map((v) => v.name).join(", ")}`,
+    );
     const dataMembers = team.map((t) => ({
       email: t.email,
       username: t.username,
@@ -231,18 +218,13 @@ export async function initProject({ root, workspace, name, key, apply = false, l
       role: t.role,
       description: t.description,
     }));
-    const res = planeAccountsAndViews({
+    const res = planeAccounts({
       workspace: planeCfg.workspace,
       identifier,
       adminEmail,
       members: dataMembers,
-      views: viewsSpec.map((v) => ({
-        name: v.name,
-        description: v.description,
-        labelId: (v.label === "board:kanban" ? labelKanban : labelScrum)?.id,
-      })),
     });
-    log(`[plane] аккаунтов создано/обновлено: ${res.accounts.length}; board views: ${res.views.map((v) => v.name).join(", ")}`);
+    log(`[plane] аккаунтов создано/обновлено: ${res.accounts.length}`);
     // страница проекта — в Plane Project Pages (фасад над внутренним API)
     const pages = await new PlanePagesClient({
       baseUrl: planeCfg.baseUrl,
@@ -272,8 +254,11 @@ export async function initProject({ root, workspace, name, key, apply = false, l
         projectId: project.id,
         identifier,
         url: `${planeCfg.baseUrl}/${planeCfg.workspace}/projects/${project.id}/`,
-        labels: { kanban: labelKanban, scrum: labelScrum },
-        views: res.views,
+        features: structure.features,
+        labels: Object.keys(structure.labels),
+        views: structure.views,
+        modules: structure.modules,
+        cycles: structure.cycles,
         states,
         pageId,
       },
@@ -285,10 +270,12 @@ export async function initProject({ root, workspace, name, key, apply = false, l
 
   // dry-run
   log(`[dry] Plane project ${identifier}: ${PROJECT_STATES.map((s) => s.name).join(" → ")}`);
-  log(`[dry] labels: board:kanban, board:scrum; views: Scrum (filter board:scrum), Kanban (filter board:kanban)`);
+  log(`[dry] labels: ${LABEL_DEFS.length} (board:kanban, board:scrum, factory-auto, type:*, priority:P0..P3)`);
+  log(`[dry] features: modules=true, cycles=true, views=true, pages=true; views=${PROJECT_VIEWS.map((v) => v.name).join(", ")}`);
+  log(`[dry] starter modules: ${STARTER_MODULES.map((m) => m.name).join(", ")}; cycles: ${STARTER_CYCLES.map((c) => c.name).join(", ")}`);
   log(`[dry] project page: "${projectName} — Project Home" в Plane Project Pages`);
   log(`[dry] initial team: ${team.length} accounts, отдельные пользователи Plane, описание = ссылка на OpenCode-сессию`);
-  return { ok: true, dry: true, team, viewsSpec };
+  return { ok: true, dry: true, team, viewsSpec: PROJECT_VIEWS };
 }
 
 function writeJson(file, obj) {

@@ -40,5 +40,6 @@
   },
   "qaSlot": "qa-manual-explorer-1",
   "planeWebhookPath": "/hooks/plane",
-  "planeWebhookSecret": ""
+  "planeWebhookSecret": "",
+  "planePollMs": 300000
 }

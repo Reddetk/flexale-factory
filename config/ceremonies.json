@@ -1,0 +1,42 @@
+{
+  "$comment": "Скрам-церемонии. PBR = Product Backlog Refinement — церемония (не тип спринта). Обязательные: Sprint Planning, Product Backlog Refinement, Sprint Review, Retrospective; Daily Scrum опционален для асинхронной фабрики. Спринт-типы ссылаются на id церемоний.",
+  "required": ["sprint-planning", "product-backlog-refinement", "sprint-review", "retrospective"],
+  "ceremonies": {
+    "sprint-planning": {
+      "title": "Sprint Planning",
+      "cadence": "начало спринта",
+      "owner": "product-manager",
+      "artifacts": ["config/sprints.json", "state/planning/S-NN.json", "config/backlog.json"],
+      "what": "Взять сверху product backlog ready-элементы под ёмкость спринта, зафиксировать цель (goal) и тип (feature/maintenance/hybrid)."
+    },
+    "product-backlog-refinement": {
+      "title": "Product Backlog Refinement (PBR)",
+      "cadence": "непрерывно / регулярно в Kanban (не привязано к границе спринта)",
+      "owner": "product-manager",
+      "participants": ["discovery-researcher", "business-analyst", "system-analyst"],
+      "artifacts": ["config/backlog.json", "config/refinement.json", "config/epics.json"],
+      "what": "BA уточняет бизнес-правила/AC/BPMN, SA — контракты/данные/NFR, PM держит порядок и принимает Ready (DoR). Состояния Kanban рефинмента: New → Refining → Review → Ready (+ Blocked)."
+    },
+    "sprint-review": {
+      "title": "Sprint Review",
+      "cadence": "конец спринта",
+      "owner": "product-manager",
+      "artifacts": ["team/templates/review.md", "state/reviews/S-NN.json"],
+      "what": "Демонстрация инкремента по цели спринта, план/факт, метрики (blocked, cycle time, verifier fail, rework, баги)."
+    },
+    "retrospective": {
+      "title": "Retrospective",
+      "cadence": "конец спринта",
+      "owner": "product-manager",
+      "artifacts": ["team/templates/retro.md"],
+      "what": "1–3 правки процесса с владельцем и метрикой; обновление DoR/DoD/фреймов."
+    },
+    "daily-scrum": {
+      "title": "Daily Scrum",
+      "cadence": "ежедневно / асинхронно",
+      "owner": "product-manager",
+      "artifacts": ["state/runs/*.json"],
+      "what": "Асинхронный статус сессий: кто над чем работает, что блокирует; для фабрики — из state/runs и доски."
+    }
+  }
+}

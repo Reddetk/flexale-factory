@@ -1,29 +1,58 @@
-# Спринты и скрам-церемонии
+# Спринты, скрам-церемонии и PBR в Kanban
 
-Дата: 2026-12-26. Спринт — единица работы с **целью** (`goal`), типом и ёмкостью. Типы заданы в `config/sprint-types.json`, реестр — `config/sprints.json`.
+Дата: 2026-12-26. **PBR = Product Backlog Refinement — это церемония, а не тип спринта.** Спринт — единица работы с целью (`goal`), типом, ёмкостью и реестром `config/sprints.json`.
 
-## Типы спринтов
+## Типы спринтов (`config/sprint-types.json`)
 
-| Тип | Назначение | Разрешённые элементы бэклога | Церемонии |
+| Тип | Название | Что делаем | Разрешённые элементы бэклога |
 |---|---|---|---|
-| **pbr** | Реализация функционала: новые user stories и change requests (изменение бизнес-логики, контрактов, API, данных) | `story`, `change_request`, `task`, `spike` | Sprint Planning → Backlog Refinement (PBR) → Sprint Review → Retrospective |
-| **management-supply** (maintenance/support) | Поддерживающий: закрытие багов, поиск багов, техдолг, стабильность | `bug`, `tech_debt`, `task` | Sprint Planning → Bug triage / bug hunt → Sprint Review → Retrospective |
+| `feature` | Feature Sprint | новые user stories + change requests (изменение бизнес-логики, контрактов, API, данных) | `story`, `change_request`, `task`, `spike` |
+| `maintenance` | Maintenance Sprint (management supply / support) | поддержка и стабильность: закрытие багов, поиск багов, техдолг, мелкие улучшения | `bug`, `tech_debt`, `task` |
+| `hybrid` | Hybrid Sprint | гибрид: фичи + поддержка в одном спринте; цель фиксирует фокус и пропорцию | `story`, `change_request`, `bug`, `tech_debt`, `task`, `spike` |
 
-Общее: `ceremonies_common` = Sprint Planning, Sprint Review, Retrospective; у каждого спринта обязательны `id` (`S-NN`), `type`, `goal`, `status` (`planned|active|closed`), `capacity_h > 0`.
+Scrum.org «Special Sprints» предупреждает: специальные типы допустимы, но у каждого спринта должна быть одна цель и инкремент; поэтому `goal` обязателен, а `hybrid` явно описывает смешанный фокус.
 
-## Как выбираются элементы
+## Скрам-церемонии (`config/ceremonies.json`)
 
-1. **Product Backlog** (`config/backlog.json`) — упорядоченная очередь PM; `ready`-элементы отранжированы `order`, score (WSJF/RICE), есть `estimate`, `role`, `area`, ссылки на эпик/стори или CR.
-2. **Sprint Planning**: `backlog:plan --sprint S-NN --type pbr|management-supply --goal "…" --capacity N --apply` берёт `ready`-элементы строго по `order`, пропуская типы, не разрешённые типу спринта; считает ёмкость; пишет `config/backlog.json` (`in_sprint`, `sprint`), синхронизирует story в эпик-матрице, пишет `config/sprints.json` и `state/planning/S-NN.json`.
-3. **DoR** (`config/criteria/dor.json`) — готовность элемента к спринту; **DoD** (`config/criteria/dod.json`) — готовность к pull request; финальная приёмка после MR/QA — отдельный gate `done`.
-4. Внутри спринта производственные роли идут по sprint-доске: `To Do → In Dev → In Review → In QA → Blocked → Done`.
+| id | Церемония | Когда | Владелец | Артефакты |
+|---|---|---|---|---|
+| `sprint-planning` | **Sprint Planning** | начало спринта | `product-manager` | `config/sprints.json`, `state/planning/S-NN.json`, `config/backlog.json` |
+| `product-backlog-refinement` | **Product Backlog Refinement (PBR)** | непрерывно/регулярно в Kanban, не привязан к границе спринта | `product-manager` + `business-analyst`, `system-analyst`, `discovery-researcher` | `config/backlog.json`, `config/refinement.json`, `config/epics.json` |
+| `sprint-review` | **Sprint Review** | конец спринта | `product-manager` | `team/templates/review.md`, `state/reviews/S-NN.json` |
+| `retrospective` | Retrospective | конец спринта | `product-manager` | `team/templates/retro.md` |
+| `daily-scrum` | Daily Scrum (асинхронно) | ежедневно | `product-manager` | `state/runs/*.json` |
+
+Спринт-тип ссылается на id церемоний; `ceremonies:check` валит отсутствие обязательных (`sprint-planning`, `product-backlog-refinement`, `sprint-review`, `retrospective`) и неизвестные id/владельцев.
+
+## PBR в Kanban: рефинмент от BA/SA/PM (`config/refinement.json`)
+
+Рефинмент идёт **не спринтами**, а непрерывным Kanban-потоком по элементам product backlog:
+
+```
+New ──▶ Refining ──▶ Review ──▶ Ready (DoR)
+          │              │
+          └──▶ Blocked ◀─┘
+```
+
+| Роль | Где в потоке | Что делает |
+|---|---|---|
+| `discovery-researcher` | feeds `New` | приносит инсайты/источники (Science, Forbes, …), сырые идеи |
+| `business-analyst` | `Refining` | бизнес-правила, user story + AC GWT, BPMN/state-машины, описание change request |
+| `system-analyst` | `Review` | контракты API, модель данных, NFR, системные ограничения |
+| `product-manager` | `Ready` | порядок product backlog, WSJF/RICE, решение Ready (DoR), цель и тип спринта |
+
+- Состояние элемента: `item.refinement` ∈ `New|Refining|Review|Blocked|Ready`; если не задано — выводится из `item.status` (`new→New`, `refining→Refining`, `ready|in_sprint|done→Ready`).
+- `Blocked` требует `blockedReason`. `Ready` = DoR (`config/criteria/dor.json`): story/CR в эпик-матрице, AC GWT, оценка/приоритет, план/декомпозиция проверены companion.
+- Готовые (`Ready`) элементы затем попадают в Sprint Planning (`backlog:plan --sprint S-NN --type feature|maintenance|hybrid --goal "…"`).
 
 ## Команды
 
 ```sh
-node src/cli.mjs change-requests:check
-node src/cli.mjs backlog:plan --sprint S-114 --type pbr --goal "Auth MVP" --capacity 40 --apply
+node src/cli.mjs ceremonies:check
+node src/cli.mjs refinement:check
+node src/cli.mjs refinement:board        # колонки Kanban рефинмента
 node src/cli.mjs sprints:check
+node src/cli.mjs backlog:plan --sprint S-114 --type feature --goal "Auth MVP" --capacity 40 --apply
 ```
 
-Обе проверки входят в `make check` (offline). Источники по спринтам/бэклогу — `docs/research/backlog-sources.md`, по change requests — `docs/research/change-requests.md`.
+Источники: `docs/research/ceremonies-refinement.md`, `docs/research/backlog-sources.md`, `docs/research/change-requests.md`.

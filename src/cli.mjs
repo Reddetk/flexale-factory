@@ -12,6 +12,8 @@ import { validateCriteria } from "./criteria.mjs";
 import { validateBacklog, scoreItem, planSprint } from "./backlog.mjs";
 import { validateChangeRequests } from "./change-requests.mjs";
 import { validateSprintTypes, validateSprints } from "./sprints.mjs";
+import { validateCeremonies } from "./ceremonies.mjs";
+import { validateRefinement, refinementBoard } from "./refinement.mjs";
 import { initWorkspace, checkWorkspace } from "./workspace.mjs";
 import { Dispatcher, phaseForState, parseFrontMatter } from "./dispatch.mjs";
 import { ingestInbox, tickOnce, startServer } from "./runner.mjs";
@@ -302,7 +304,44 @@ function backlogFiles(flags) {
     crPath: resolve(flags["change-requests"] || join(ROOT, "config", "change-requests.json")),
     sprintsPath: resolve(flags.sprints || join(ROOT, "config", "sprints.json")),
     typesPath: resolve(flags["sprint-types"] || join(ROOT, "config", "sprint-types.json")),
+    ceremoniesPath: resolve(flags.ceremonies || join(ROOT, "config", "ceremonies.json")),
+    refinementPath: resolve(flags.refinement || join(ROOT, "config", "refinement.json")),
   };
+}
+
+function cmdCeremoniesCheck(flags) {
+  const { ceremoniesPath } = backlogFiles(flags);
+  const cfg = loadJsonFile(ceremoniesPath);
+  const workplaces = loadJsonFile(workplacesConfigPath(flags));
+  const res = validateCeremonies(cfg, workplaces);
+  console.log(`[${res.ok ? "ok" : "FAIL"}] церемонии: ${res.stats.ceremonies} шт.; обязательные: ${(cfg.required || []).join(", ")}`);
+  for (const e of res.errors) console.log(`[FAIL] ${e}`);
+  return res.ok ? 0 : 1;
+}
+
+function cmdRefinementCheck(flags) {
+  const { refinementPath, backlogPath } = backlogFiles(flags);
+  const cfg = loadJsonFile(refinementPath);
+  const backlog = loadJsonFile(backlogPath);
+  const workplaces = loadJsonFile(workplacesConfigPath(flags));
+  const res = validateRefinement(cfg, backlog, workplaces);
+  console.log(`[${res.ok ? "ok" : "FAIL"}] PBR в Kanban: ${res.stats.items} элементов; колонки ${JSON.stringify(res.stats.byState)}`);
+  for (const e of res.errors) console.log(`[FAIL] ${e}`);
+  return res.ok ? 0 : 1;
+}
+
+function cmdRefinementBoard(flags) {
+  const { refinementPath, backlogPath } = backlogFiles(flags);
+  const cfg = loadJsonFile(refinementPath);
+  const backlog = loadJsonFile(backlogPath);
+  const board = refinementBoard(cfg, backlog);
+  for (const col of cfg.columns || []) {
+    console.log(`\n== ${col} (${board[col].length}) ==`);
+    for (const it of board[col]) {
+      console.log(`  ${it.id} [${it.status}] ${it.type}: ${it.title} | ${it.role}/${it.area}${it.blockedReason ? " | blocked: " + it.blockedReason : ""}`);
+    }
+  }
+  return 0;
 }
 
 function loadCrsIfExists(path) {
@@ -319,11 +358,12 @@ function cmdChangeRequestsCheck(flags) {
 }
 
 function cmdSprintsCheck(flags) {
-  const { sprintsPath, typesPath, backlogPath } = backlogFiles(flags);
+  const { sprintsPath, typesPath, backlogPath, ceremoniesPath } = backlogFiles(flags);
   const typesCfg = loadJsonFile(typesPath);
+  const ceremoniesCfg = loadJsonFile(ceremoniesPath);
   const sprintsCfg = loadJsonFile(sprintsPath);
   const backlog = loadJsonFile(backlogPath);
-  const t = validateSprintTypes(typesCfg);
+  const t = validateSprintTypes(typesCfg, ceremoniesCfg);
   const s = validateSprints(sprintsCfg, typesCfg, backlog);
   console.log(
     `[${t.ok && s.ok ? "ok" : "FAIL"}] типы спринтов: ${Object.entries(typesCfg.types || {}).map(([id, x]) => `${id}(${x.allowed_item_types.join("/")})`).join(", ")}; спринтов: ${s.stats.sprints}`,
@@ -683,6 +723,9 @@ else if (cmd === "backlog:list") code = cmdBacklogList(flags);
 else if (cmd === "backlog:plan") code = cmdBacklogPlan(flags);
 else if (cmd === "change-requests:check") code = cmdChangeRequestsCheck(flags);
 else if (cmd === "sprints:check") code = cmdSprintsCheck(flags);
+else if (cmd === "ceremonies:check") code = cmdCeremoniesCheck(flags);
+else if (cmd === "refinement:check") code = cmdRefinementCheck(flags);
+else if (cmd === "refinement:board") code = cmdRefinementBoard(flags);
 else if (cmd === "workplaces:list") code = cmdWorkplacesList(flags);
 else if (cmd === "agents:install") code = await cmdAgentsInstall(flags);
 else if (cmd === "hire") code = await cmdHire(flags);
@@ -699,9 +742,11 @@ else if (cmd === "check") {
   const bl = cmdBacklogCheck(flags);
   const cr = cmdChangeRequestsCheck(flags);
   const sp = cmdSprintsCheck(flags);
-  code = code || w || b || e || c || bl || cr || sp;
+  const ce = cmdCeremoniesCheck(flags);
+  const rf = cmdRefinementCheck(flags);
+  code = code || w || b || e || c || bl || cr || sp || ce || rf;
 } else {
-  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | epics:check | backlog:check | backlog:list | backlog:plan | change-requests:check | sprints:check | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
+  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | epics:check | backlog:check | backlog:list | backlog:plan | change-requests:check | sprints:check | ceremonies:check | refinement:check | refinement:board | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
   code = 2;
 }
 if (code !== null && code !== undefined) process.exit(code);

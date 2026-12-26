@@ -40,6 +40,8 @@ node src/cli.mjs backlog:plan --sprint S-114 --capacity 40 --apply  # запис
 
 ## Типы спринтов и change requests
 
-- Спринт — единица работы с целью (`goal`), типом и ёмкостью: `pbr` — новые user stories и `change_request` (изменение бизнес-логики/контрактов/API/данных); `management-supply` (maintenance/support) — `bug`, `tech_debt`, `task` (закрытие/поиск багов, стабильность). Реестры: `config/sprint-types.json`, `config/sprints.json`, `config/change-requests.json`; подробно — `docs/SPRINTS.md`.
-- `backlog:plan --sprint S-NN --type pbr|management-supply --goal "…" --capacity N --apply` пропускает только типы, разрешённые типу спринта, и пишет спринт в реестр.
-- `change_request` в бэклоге обязан ссылаться на `CR-NNN` из `config/change-requests.json`; `change-requests:check` и `sprints:check` входят в `make check`.
+- Спринт — единица работы с целью (`goal`), типом и ёмкостью: `feature` — новые user stories и `change_request` (изменение бизнес-логики/контрактов/API/данных); `maintenance` (management-supply/support) — `bug`, `tech_debt`, `task`; `hybrid` — фичи + поддержка (все типы). **PBR (Product Backlog Refinement) — это церемония, а не тип спринта** (`config/ceremonies.json`).
+- Рефинмент в Kanban (`config/refinement.json`): колонки `New → Refining → Review → Ready` (+ `Blocked`), роли discovery-researcher → BA → SA → PM; `refinement:check`, `refinement:board`.
+- Реестры: `config/sprint-types.json`, `config/sprints.json`, `config/ceremonies.json`, `config/refinement.json`, `config/change-requests.json`; подробно — `docs/SPRINTS.md`.
+- `backlog:plan --sprint S-NN --type feature|maintenance|hybrid --goal "…" --capacity N --apply` пропускает только типы, разрешённые типу спринта, и пишет спринт в реестр.
+- `change_request` в бэклоге обязан ссылаться на `CR-NNN` из `config/change-requests.json`; `change-requests:check`, `sprints:check`, `ceremonies:check`, `refinement:check` входят в `make check`.

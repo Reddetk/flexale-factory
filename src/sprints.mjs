@@ -2,7 +2,7 @@ import { BACKLOG_TYPES } from "./backlog.mjs";
 
 const STATUSES = ["planned", "active", "closed"];
 
-export function validateSprintTypes(cfg) {
+export function validateSprintTypes(cfg, ceremoniesCfg = null) {
   const errors = [];
   const types = cfg.types || {};
   if (!Object.keys(types).length) errors.push("sprint-types: нет ни одного типа спринта");
@@ -14,6 +14,11 @@ export function validateSprintTypes(cfg) {
       if (!BACKLOG_TYPES.includes(itemType)) errors.push(`${id}: неизвестный тип элемента ${itemType}`);
     }
     if (!Array.isArray(t.ceremonies) || !t.ceremonies.length) errors.push(`${id}: пуст список ceremonies`);
+    if (ceremoniesCfg) {
+      for (const c of t.ceremonies || []) {
+        if (!ceremoniesCfg.ceremonies?.[c]) errors.push(`${id}: церемония ${c} не описана в ceremonies.json`);
+      }
+    }
   }
   if (!Array.isArray(cfg.ceremonies_common) || !cfg.ceremonies_common.length) errors.push("нет ceremonies_common");
   return { ok: errors.length === 0, errors, stats: { types: Object.keys(types).length } };

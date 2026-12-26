@@ -38,6 +38,8 @@ check-offline:
 	$(NODE) src/cli.mjs backlog:check
 	$(NODE) src/cli.mjs change-requests:check
 	$(NODE) src/cli.mjs sprints:check
+	$(NODE) src/cli.mjs ceremonies:check
+	$(NODE) src/cli.mjs refinement:check
 
 check-live:
 	$(NODE) src/cli.mjs models:check
@@ -48,6 +50,8 @@ check-live:
 	$(NODE) src/cli.mjs backlog:check
 	$(NODE) src/cli.mjs change-requests:check
 	$(NODE) src/cli.mjs sprints:check
+	$(NODE) src/cli.mjs ceremonies:check
+	$(NODE) src/cli.mjs refinement:check
 	$(NODE) src/doctor.mjs --live --workspace "$(WORKSPACE)"
 
 test:

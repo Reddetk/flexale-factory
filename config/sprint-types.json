@@ -1,21 +1,28 @@
 {
-  "$comment": "Типы спринтов — единица работы с целью. PBR — реализация новых user stories и change requests (изменение бизнес-логики, контрактов, API). MANAGEMENT SUPPLY (maintenance/support) — поддерживающий: закрытие/поиск багов, техдолг, стабильность. Спринт выбирает элементы только разрешённых типов.",
+  "$comment": "Типы спринтов — единица работы с целью. PBR (Product Backlog Refinement) — это церемония, а не тип спринта. feature — реализация новых user stories и change requests (изменение бизнес-логики/контрактов/API). maintenance (management-supply/support) — поддерживающий: баги, поиск багов, техдолг. hybrid — гибрид: фичи + поддержка в одном спринте (цель задаёт пропорцию/фокус).",
   "types": {
-    "pbr": {
-      "title": "PBR — реализация функционала",
+    "feature": {
+      "title": "Feature Sprint",
       "goal": "Реализация новых user stories и change requests (изменение бизнес-логики, контрактов, API, данных)",
       "allowed_item_types": ["story", "change_request", "task", "spike"],
-      "ceremonies": ["Sprint Planning", "Backlog Refinement (PBR)", "Sprint Review", "Retrospective"],
+      "ceremonies": ["sprint-planning", "product-backlog-refinement", "sprint-review", "retrospective"],
       "sources": ["docs/research/backlog-sources.md", "docs/research/change-requests.md"]
     },
-    "management-supply": {
-      "title": "MANAGEMENT SUPPLY — поддерживающий",
+    "maintenance": {
+      "title": "Maintenance Sprint (management supply)",
       "goal": "Поддержка и стабильность: закрытие багов, поиск багов, техдолг, мелкие улучшения",
-      "aliases": ["maintenance", "support"],
+      "aliases": ["management-supply", "support", "bugfix"],
       "allowed_item_types": ["bug", "tech_debt", "task"],
-      "ceremonies": ["Sprint Planning", "Bug triage / bug hunt", "Sprint Review", "Retrospective"],
+      "ceremonies": ["sprint-planning", "sprint-review", "retrospective"],
       "sources": ["Azure DevOps Scrum best practices", "docs/research/backlog-sources.md"]
+    },
+    "hybrid": {
+      "title": "Hybrid Sprint",
+      "goal": "Гибрид: реализация функционала (story/change_request) и поддержка (bug/tech_debt) в одном спринте; цель спринта фиксирует фокус и пропорцию",
+      "allowed_item_types": ["story", "change_request", "bug", "tech_debt", "task", "spike"],
+      "ceremonies": ["sprint-planning", "product-backlog-refinement", "sprint-review", "retrospective"],
+      "sources": ["Scrum.org — Special Sprints", "docs/research/backlog-sources.md"]
     }
   },
-  "ceremonies_common": ["Sprint Planning", "Sprint Review", "Retrospective"]
+  "ceremonies_common": ["sprint-planning", "sprint-review", "retrospective"]
 }

@@ -7,8 +7,8 @@ import { validateBacklog, planSprint } from "../src/backlog.mjs";
 const workplaces = { positions: [{ id: "dev", board: "sprint", specializations: ["auth"] }] };
 const types = {
   types: {
-    pbr: { title: "PBR", goal: "features", allowed_item_types: ["story", "change_request", "task", "spike"], ceremonies: ["Sprint Planning"] },
-    "management-supply": { title: "MS", goal: "support", allowed_item_types: ["bug", "tech_debt", "task"], ceremonies: ["Sprint Planning"] },
+    feature: { title: "PBR", goal: "features", allowed_item_types: ["story", "change_request", "task", "spike"], ceremonies: ["Sprint Planning"] },
+    "maintenance": { title: "MS", goal: "support", allowed_item_types: ["bug", "tech_debt", "task"], ceremonies: ["Sprint Planning"] },
   },
   ceremonies_common: ["Sprint Review"],
 };
@@ -48,10 +48,10 @@ test("change request registry: valid approved CR, rejects bad kind/status/approv
 
 test("sprint types and sprint registry: goal, type, allowed item types", () => {
   assert.equal(validateSprintTypes(types).ok, true);
-  const sp = { sprints: [{ id: "S-114", type: "pbr", goal: "Фичи", status: "planned", capacity_h: 4, items: ["PB-001"] }] };
+  const sp = { sprints: [{ id: "S-114", type: "feature", goal: "Фичи", status: "planned", capacity_h: 4, items: ["PB-001"] }] };
   const bl = { items: [{ ...item("PB-001", 1, "story", { story: "US-01.1", status: "in_sprint", sprint: "S-114" }) }] };
   assert.equal(validateSprints(sp, types, bl).ok, true);
-  // bug in pbr sprint is not allowed
+  // bug in feature sprint is not allowed
   const badType = structuredClone(sp);
   badType.sprints[0].items = ["PB-002"];
   const blBug = { items: [{ ...item("PB-002", 2, "bug", { status: "in_sprint", sprint: "S-114" }) }] };
@@ -83,10 +83,10 @@ test("change_request backlog item requires CR reference; planSprint filters by s
   delete noRef.items[1].changeRequest;
   assert.equal(validateBacklog(noRef, epicsWithStory, workplaces, crs).ok, false);
   // PBR sprint takes story + change_request, skips bug
-  const pbr = planSprint({ backlog: bl, epics: epicsWithStory, sprint: "S-114", allowedTypes: types.types.pbr.allowed_item_types });
-  assert.deepEqual(pbr.selected.map((x) => x.id), ["PB-001", "PB-002"]);
-  assert.equal(pbr.skipped.some((x) => x.id === "PB-003"), true);
+  const feature = planSprint({ backlog: bl, epics: epicsWithStory, sprint: "S-114", allowedTypes: types.types.feature.allowed_item_types });
+  assert.deepEqual(feature.selected.map((x) => x.id), ["PB-001", "PB-002"]);
+  assert.equal(feature.skipped.some((x) => x.id === "PB-003"), true);
   // maintenance sprint takes bug only
-  const ms = planSprint({ backlog: bl, epics: epicsWithStory, sprint: "S-115", allowedTypes: types.types["management-supply"].allowed_item_types });
+  const ms = planSprint({ backlog: bl, epics: epicsWithStory, sprint: "S-115", allowedTypes: types.types["maintenance"].allowed_item_types });
   assert.deepEqual(ms.selected.map((x) => x.id), ["PB-003"]);
 });

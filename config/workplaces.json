@@ -1,0 +1,295 @@
+{
+  "$comment": "Штатное расписание и рабочие места. Позиция разворачивается в слоты по specializations (count = длина списка). У каждого слота: фрейм, алиас модели из config/models.json, MCP, shell, скилы и обязательный Teach. tools_denied=true — рабочее место без MCP/shell (слепой проверяющий).",
+  "conveyors": {
+    "design": ["ux-designer", "brand-designer", "ui-designer"]
+  },
+  "positions": [
+    {
+      "id": "product-manager",
+      "department": "product",
+      "count": 1,
+      "specializations": ["product-owner"],
+      "frame": "team/frames/po.md",
+      "model": "llm:mid:text+tools",
+      "mcp": ["open-notebook", "browse", "github"],
+      "shell": [
+        "python tools/ticket_lint.py *",
+        "python tools/plan_lint.py *",
+        "python tools/protocol_gate.py *",
+        "git diff *",
+        "git log *"
+      ],
+      "skills": ["deliver-prd", "define-opportunity-tree"],
+      "teach": {
+        "enabled": true,
+        "sources": ["Scrum Guide 2020", "RICE / Kano", "product discovery"]
+      }
+    },
+    {
+      "id": "business-analyst",
+      "department": "product",
+      "count": 3,
+      "specializations": ["bpmn-processes", "state-machines", "entity-registry"],
+      "frame": "team/frames/ba.md",
+      "model": "llm:mid:text+tools",
+      "mcp": ["drawio", "open-notebook", "browse"],
+      "shell": [
+        "python tools/render_external_diagrams.py *",
+        "python tools/gost_figures_pdf.py *",
+        "python tools/ticket_lint.py *",
+        "python tools/protocol_gate.py *",
+        "git diff *",
+        "git log *"
+      ],
+      "skills": ["diagram-design", "asd-ste100"],
+      "teach": {
+        "enabled": true,
+        "sources": ["OMG BPMN 2.0", "UML state machines", "computer vision check of rendered diagrams"]
+      }
+    },
+    {
+      "id": "system-analyst",
+      "department": "product",
+      "count": 2,
+      "specializations": ["api-contracts", "data-models"],
+      "frame": "team/frames/sa.md",
+      "model": "llm:mid:text+tools",
+      "mcp": ["drawio", "open-notebook", "browse", "github"],
+      "shell": [
+        "python tools/contract_gate.py *",
+        "python tools/api_gate.py *",
+        "python tools/ticket_lint.py *",
+        "git diff *",
+        "git log *"
+      ],
+      "skills": ["api-design", "data-modeling"],
+      "teach": {
+        "enabled": true,
+        "sources": ["OpenAPI 3.1", "DDIA (Kleppmann)", "system-design-primer"]
+      }
+    },
+    {
+      "id": "ux-designer",
+      "department": "design",
+      "count": 1,
+      "specializations": ["ux-flows"],
+      "frame": "team/frames/ux-designer.md",
+      "model": "llm:mid:text+cv+tools",
+      "mcp": ["playwright", "browse", "drawio", "open-notebook"],
+      "shell": ["node *", "npm run *", "npx *", "git diff *", "git log *"],
+      "skills": ["unparalleled-ui"],
+      "teach": {
+        "enabled": true,
+        "sources": ["UX research", "WCAG 2.2", "job stories / journey maps"]
+      }
+    },
+    {
+      "id": "brand-designer",
+      "department": "design",
+      "count": 1,
+      "specializations": ["identity-illustration-design-code"],
+      "frame": "team/frames/designer.md",
+      "model": "llm:mid:text+cv+tools",
+      "mcp": ["drawio", "browse", "playwright"],
+      "shell": ["node *", "npm run *", "npx *", "git diff *", "git log *"],
+      "skills": ["unparalleled-ui", "better-colors", "better-typography"],
+      "teach": {
+        "enabled": true,
+        "sources": ["brand identity", "illustration systems", "design tokens / design code"]
+      }
+    },
+    {
+      "id": "ui-designer",
+      "department": "design",
+      "count": 1,
+      "specializations": ["ui-kit"],
+      "frame": "team/frames/web-designer.md",
+      "model": "llm:mid:text+cv+tools",
+      "mcp": ["playwright", "browse", "drawio"],
+      "shell": ["node *", "npm run *", "npx *", "git diff *", "git log *"],
+      "skills": ["unparalleled-ui", "better-ui"],
+      "teach": {
+        "enabled": true,
+        "sources": ["design systems", "AWS Cloudscape"]
+      }
+    },
+    {
+      "id": "dod-agent",
+      "department": "assurance",
+      "count": 1,
+      "specializations": ["dod-criteria"],
+      "frame": "team/frames/pm.md",
+      "model": "llm:high:text+tools",
+      "mcp": ["open-notebook", "browse"],
+      "shell": [
+        "python tools/ticket_lint.py *",
+        "python tools/plan_lint.py *",
+        "python tools/protocol_gate.py *",
+        "git diff *",
+        "git log *"
+      ],
+      "skills": ["asd-ste100"],
+      "teach": {
+        "enabled": true,
+        "sources": ["Scrum Guide 2020 Definition of Done", "Kanban Guide 2020", "glossary / abbreviations"]
+      }
+    },
+    {
+      "id": "verifier",
+      "department": "assurance",
+      "count": 3,
+      "specializations": ["plan-critic", "decompose-critic", "step-critic"],
+      "frame": "team/frames/qa.md",
+      "model": "llm:free:text",
+      "mcp": [],
+      "shell": [],
+      "tools_denied": true,
+      "skills": ["asd-ste100"],
+      "teach": {
+        "enabled": true,
+        "sources": ["team/protocol.md", "team/dor-dod.md", "Given-When-Then / INVEST"]
+      }
+    },
+    {
+      "id": "vision-verifier",
+      "department": "assurance",
+      "count": 2,
+      "specializations": ["bpmn-vision", "state-machine-vision"],
+      "frame": "team/frames/qa.md",
+      "model": "llm:free:cv",
+      "mcp": [],
+      "shell": [],
+      "tools_denied": true,
+      "skills": ["asd-ste100"],
+      "teach": {
+        "enabled": true,
+        "sources": ["OMG BPMN 2.0 graphical notation", "UML state machine notation"]
+      }
+    },
+    {
+      "id": "qa",
+      "department": "delivery",
+      "count": 5,
+      "specializations": [
+        "manual-explorer-1",
+        "manual-explorer-2",
+        "commit-verifier-1",
+        "commit-verifier-2",
+        "commit-verifier-3"
+      ],
+      "frame": "team/frames/qa.md",
+      "model": "llm:mid:text+cv+tools",
+      "mcp": ["playwright", "browse", "github"],
+      "shell": [
+        "node *",
+        "npm run *",
+        "npm test *",
+        "npx *",
+        "go test *",
+        "go vet *",
+        "gofmt *",
+        "docker compose ps *",
+        "docker compose logs *",
+        "git diff *",
+        "git log *",
+        "git show *"
+      ],
+      "skills": ["testing", "bdd"],
+      "teach": {
+        "enabled": true,
+        "sources": ["exploratory testing", "test pyramid", "OWASP testing guide"]
+      }
+    },
+    {
+      "id": "frontend-dev",
+      "department": "delivery",
+      "count": 5,
+      "specializations": [
+        "cloudscape-shell",
+        "research-flow",
+        "analytics-views",
+        "assistant-chat",
+        "design-system"
+      ],
+      "frame": "team/frames/dev.md",
+      "model": "llm:mid:text+tools",
+      "mcp": ["github", "playwright", "browse"],
+      "shell": [
+        "node *",
+        "npm run *",
+        "npm test *",
+        "npm ci *",
+        "npx *",
+        "git status",
+        "git diff *",
+        "git log *",
+        "git add *",
+        "git commit *",
+        "docker compose ps *"
+      ],
+      "skills": ["tdd", "better-ui"],
+      "teach": {
+        "enabled": true,
+        "sources": ["TDD", "atomic design (atoms/molecules/organisms)", "SOLID / DRY", "React / AWS Cloudscape"]
+      }
+    },
+    {
+      "id": "backend-dev",
+      "department": "delivery",
+      "count": 5,
+      "specializations": ["auth", "ai", "research", "data", "platform"],
+      "frame": "team/frames/dev.md",
+      "model": "llm:mid:text+tools",
+      "mcp": ["goca", "github"],
+      "shell": [
+        "go build *",
+        "go vet *",
+        "go test *",
+        "go run *",
+        "go mod *",
+        "gofmt *",
+        "golangci-lint *",
+        "goca *",
+        "make *",
+        "docker compose ps *",
+        "docker compose logs *",
+        "docker compose up *",
+        "git status",
+        "git diff *",
+        "git log *",
+        "git add *",
+        "git commit *"
+      ],
+      "skills": ["golang-testing", "golang-uber-fx"],
+      "teach": {
+        "enabled": true,
+        "sources": ["Go", "Goca / clean architecture", "DDD", "testcontainers"]
+      }
+    },
+    {
+      "id": "devops",
+      "department": "delivery",
+      "count": 1,
+      "specializations": ["platform-infra"],
+      "frame": "team/frames/devops.md",
+      "model": "llm:mid:text+tools",
+      "mcp": ["github", "browse"],
+      "shell": [
+        "docker *",
+        "docker compose *",
+        "act *",
+        "make *",
+        "git status",
+        "git diff *",
+        "git log *",
+        "git add *",
+        "git commit *"
+      ],
+      "skills": ["golang-continuous-integration"],
+      "teach": {
+        "enabled": true,
+        "sources": ["Docker / Compose", "GitHub Actions", "observability"]
+      }
+    }
+  ]
+}

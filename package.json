@@ -1,0 +1,16 @@
+{
+  "name": "flexale-factory",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Flexale software factory: model facade, workplaces, session pools, board-driven dispatch",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check": "node src/cli.mjs check",
+    "check:models": "node src/cli.mjs models:check",
+    "check:workplaces": "node src/cli.mjs workplaces:check",
+    "test": "node --test"
+  }
+}

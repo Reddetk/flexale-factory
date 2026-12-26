@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { PlaneClient, planeConfigFromFactory } from "./plane.mjs";
 import { OpenCodeClient } from "./opencode.mjs";
-import { hireSlot, installAgentFiles, readWorkplaceState } from "./hire.mjs";
+import { hireSlot, installAgentFiles, readWorkplaceState, scaffoldSkill, teachCheck } from "./hire.mjs";
 import { expandSlots, loadKnownMcp } from "./workplaces.mjs";
 import { resolveAlias, loadJson } from "./models.mjs";
 import { loadGlobalDenyRules } from "./opencode.mjs";
@@ -175,6 +175,11 @@ export async function initProject({ root, workspace, name, key, apply = false, l
           throw new Error(`сессия ${sessionID} слота ${slot.id} не найдена в OpenCode`);
         }
         log(`[session] reuse ${sessionTitle} (${sessionID})`);
+      }
+      const st = readWorkplaceState(stateDir, slot.id);
+      if (st && st.status !== "active") {
+        if (!slot.toolsDenied) scaffoldSkill(slot, workspace);
+        teachCheck({ slot, workspace, root, config: factory, apply: true, minBytes: factory.teach?.minSkillBytes ?? 200 });
       }
     }
     const link = sessionID ? sessionLink(opencode.base || "http://127.0.0.1:28894", sessionID) : "";

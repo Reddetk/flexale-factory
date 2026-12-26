@@ -160,6 +160,27 @@ def _evidence_errors(body: str) -> list[str]:
     return [] if good else ["в §Доказательства нет строки: команда | результат | дата"]
 
 
+def _criteria_errors(kind: str) -> list[str]:
+    path = Path("team/criteria") / f"{kind}.json"
+    if not path.is_file():
+        return [f"нет {path} (критерии {kind.upper()} из config/criteria/{kind}.json)"]
+    try:
+        import json
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as e:
+        return [f"{path}: битый JSON ({e})"]
+    errs = []
+    if data.get("id") != kind:
+        errs.append(f"{path}: id={data.get('id')!r}, ожидалось {kind!r}")
+    if not isinstance(data.get("items"), list) or not data["items"]:
+        errs.append(f"{path}: пуст items")
+    else:
+        for it in data["items"]:
+            if not isinstance(it, dict) or not it.get("id") or not it.get("check") or not it.get("proof"):
+                errs.append(f"{path}: пункт без id/check/proof")
+    return errs
+
+
 def check(ticket_path: str | Path) -> dict[str, list[str] | None]:
     """Пустой список — этап пройден, список ошибок — провал, None — заблокирован."""
     out: dict[str, list[str] | None] = {s: None for s in STAGES}
@@ -170,6 +191,7 @@ def check(ticket_path: str | Path) -> dict[str, list[str] | None]:
 
     # --- dor: конверт, план-черновик (S0–S1)
     errs, _ = lint_ticket(path)
+    errs += _criteria_errors("dor")
     tfm, _body = parse_ticket(path.read_text(encoding="utf-8"))
     pref = str(tfm.get("plan_ref") or "").strip()
     if not pref:
@@ -240,6 +262,7 @@ def check(ticket_path: str | Path) -> dict[str, list[str] | None]:
     if not tfm2.get("verifier"):
         e.append("нет поля verifier")
     e += _evidence_errors(body2)
+    e += _criteria_errors("dod")
     out["done"] = e
     return out
 
@@ -334,8 +357,15 @@ critique: pass
         try:
             tp = Path("team/tickets/T-9000.md")
             pp = Path("team/plans/P-9000.md")
+            cp = Path("team/criteria")
             tp.parent.mkdir(parents=True)
             pp.parent.mkdir(parents=True)
+            cp.mkdir(parents=True)
+            for k in ("dor", "dod"):
+                (cp / f"{k}.json").write_text(
+                    '{"id":"%s","items":[{"id":"X-01","check":"тест","proof":"тест"}]}' % k,
+                    encoding="utf-8",
+                )
 
             def run(t=ticket, p=plan):
                 tp.write_text(t, encoding="utf-8")

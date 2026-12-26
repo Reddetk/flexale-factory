@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { parseFrontMatter, phaseForState, setFrontMatterField } from "./dispatch.mjs";
 import { teachCheck, readWorkplaceState } from "./hire.mjs";
 import { verifyGitlabToken, parseGitlabMrEvent, mrEventTransition, colleagueSlots, reviewPrompt } from "./gitlab.mjs";
+import { pollGitlab } from "./gitlab-poll.mjs";
 
 // Авто-завершение Teach: как только слот написал SKILL.md >= minBytes, слот становится active (без ручного --apply).
 export function autoFinishTeach({ dispatcher, factory, apply = true, log = () => {} }) {
@@ -71,7 +72,7 @@ export async function tickOnce({ dispatcher, workspace, factory, ingest = true, 
     const run = dispatcher.readRun(ticketId);
     if (phase === "close" && !Object.keys(run.phases || {}).length) return;
     const st = run.phases?.[phase]?.status;
-    if (st === "done" || st === "blocked") return;
+    if (st === "done") return;
     busy.add(ticketId);
     try {
       log(`[tick] ${ticketId} state="${stateLabel}" -> phase=${phase}${dispatcher.planeBoard ? " (Plane)" : ""}`);
@@ -177,6 +178,80 @@ export async function tickOnce({ dispatcher, workspace, factory, ingest = true, 
     await processTicket(fm.ticket, fm, fm.state, null);
   }
   return triggered;
+}
+
+function nextTicketId(workspace, planeBoard) {
+  const dir = join(workspace, "team", "tickets");
+  const used = new Set(Object.keys(planeBoard.mapping?.tickets || {}));
+  if (existsSync(dir)) {
+    for (const f of readdirSync(dir)) {
+      const m = /^(T-\d{4})\.md$/.exec(f);
+      if (m) used.add(m[1]);
+    }
+  }
+  let max = 0;
+  for (const id of used) max = Math.max(max, Number(id.slice(2)));
+  const next = max + 1;
+  if (next > 9999) throw new Error("закончились id T-NNNN");
+  return `T-${String(next).padStart(4, "0")}`;
+}
+
+function materializePlaneTicket({ workspace, planeBoard, issue }) {
+  const names = (issue.labels || []).map((l) => (typeof l === "string" ? l : l?.name || "")).filter(Boolean);
+  const board = names.includes("board:kanban") ? "kanban" : "sprint";
+  const type = names.find((n) => n.startsWith("type:"))?.slice(5) || "task";
+  const priority = names.find((n) => n.startsWith("priority:"))?.slice(9) || "P2";
+  const stateLabel = names.find((n) => n.startsWith("state:"))?.slice(6) || "";
+  const stateName = issue.state?.name || stateLabel || "To Do";
+  const areaLabel = names.find((n) => n.startsWith("area:"))?.slice(5) || "";
+  const owner = board === "kanban" ? "product-manager" : "backend-dev";
+  const area = areaLabel || (board === "kanban" ? "product-manager-product-owner" : "backend-dev-auth");
+  const dir = join(workspace, "team", "tickets");
+  mkdirSync(dir, { recursive: true });
+  let ticketId = /T-\d{4}/.exec(String(issue.name || ""))?.[0] || null;
+  const isFree = (id) => id && !existsSync(join(dir, `${id}.md`)) && !planeBoard.mapping.tickets?.[id];
+  if (ticketId && existsSync(join(dir, `${ticketId}.md`)) && !planeBoard.mapping.tickets?.[ticketId]) {
+    // локальный тикет уже есть (например, импорт/bootstrap ещё не записал mapping) — не плодим дубль
+    planeBoard.mapping.tickets[ticketId] = { issueId: issue.id, projectId: issue.project, board, state: stateName };
+    planeBoard.saveMapping();
+    return { ticketId, issueId: issue.id, projectId: issue.project, board, state: stateName };
+  }
+  if (!isFree(ticketId)) ticketId = nextTicketId(workspace, planeBoard);
+  const title = String(issue.name || ticketId).replace(/T-\d{4}\s*/, "").trim() || "Plane work item";
+  const raw = String(issue.description_stripped || issue.description_html || issue.description || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const text = [
+    "---",
+    `ticket: ${ticketId}`,
+    `type: ${type}`,
+    `title: "${title.replace(/"/g, '\\"')}"`,
+    `state: ${stateName}`,
+    "producer: orchestrator",
+    `consumer: ${board === "kanban" ? "product-manager" : "backend-dev"}`,
+    `owner: ${owner}`,
+    `area: ${area}`,
+    "dispatch: auto",
+    `priority: ${priority}`,
+    `created: ${new Date().toISOString().slice(0, 10)}`,
+    'done_when: "gate done: evidence, reviewed_by != author, verifier pass (DoD)"',
+    `visibility: [orchestrator, ${owner}, qa, auditor]`,
+    "---",
+    "",
+    "## Что",
+    "",
+    raw || title,
+    "",
+    "## Done when",
+    "",
+    "`gate done` (evidence + reviewed_by != author + verifier pass).",
+    "",
+  ].join("\n");
+  writeFileSync(join(dir, `${ticketId}.md`), text, "utf8");
+  planeBoard.mapping.tickets[ticketId] = { issueId: issue.id, projectId: issue.project, board, state: stateName };
+  planeBoard.saveMapping();
+  return { ticketId, issueId: issue.id, projectId: issue.project, board, state: stateName };
 }
 
 function collectStrings(node, out = []) {
@@ -309,15 +384,24 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
           let eventItem = null;
           const issue = payload?.event === "issue" ? payload.data : null;
           if (issue?.id) {
-            const m = dispatcher.planeBoard.findByIssueId(issue.id);
+            let m = dispatcher.planeBoard.findByIssueId(issue.id);
+            if (!m && issue.project && dispatcher.planeBoard.isWatchedProject(issue.project)) {
+              try {
+                m = materializePlaneTicket({ workspace, planeBoard: dispatcher.planeBoard, issue });
+                log(`[plane] новый тикет из Plane UI: ${m.ticketId} (${issue.name || issue.id})`);
+              } catch (e) {
+                log(`[plane] не удалось материализовать issue ${issue.id}: ${e.message}`);
+              }
+            }
             if (m) {
+              const st = dispatcher.planeBoard.statesByProject?.[m.projectId]?.byName?.[issue.state?.name];
               eventItem = {
                 ticketId: m.ticketId,
                 issueId: m.issueId,
                 projectId: m.projectId,
                 board: m.board,
                 stateName: issue.state?.name || m.state || "",
-                stateId: issue.state?.id || null,
+                stateId: issue.state?.id || st?.id || null,
               };
             }
           }
@@ -385,7 +469,10 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
     }
   });
   const planePollMs = Number(factory.planePollMs || 300000);
+  const gitlabPollMs = Number(factory.gitlabPollMs || 15000);
   let lastPlaneScan = Date.now();
+  let lastGitlabPoll = 0;
+  let pollingGitlab = false;
   const timer = setInterval(() => {
     if (dispatcher.planeBoard) {
       if (Date.now() - lastPlaneScan >= planePollMs) {
@@ -396,6 +483,15 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
       }
     } else {
       enqueueTick();
+    }
+    if (!pollingGitlab && Date.now() - lastGitlabPoll >= gitlabPollMs) {
+      lastGitlabPoll = Date.now();
+      pollingGitlab = true;
+      pollGitlab({ dispatcher, workspace, factory, log })
+        .catch((e) => log(`[gitlab-poll] error: ${e.message}`))
+        .finally(() => {
+          pollingGitlab = false;
+        });
     }
   }, intervalMs);
   timer.unref?.();

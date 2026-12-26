@@ -1,0 +1,6 @@
+{
+  "$comment": "Обязательная проектная документация ведётся в Plane Project Pages (provider plane-pages). Проверка: docs:check (конфиг) и docs:check --live (сверка Project Pages через PlanePagesClient). Project Home создаётся project:init.",
+  "provider": "plane-pages",
+  "requiredPages": ["Project Home"],
+  "createOnInit": true
+}

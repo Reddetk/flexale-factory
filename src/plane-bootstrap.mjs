@@ -275,6 +275,51 @@ print("RESULT_JSON=" + json.dumps({"features": {"module_view": proj.module_view,
   return runPlanePython(py);
 }
 
+export function syncIssueRelations({ workspace, identifier, links }) {
+  const payload = JSON.stringify({ workspace, identifier, links }).replace(/'''/g, "\\'\\'\\'");
+  const py = `
+import json
+from plane.db.models import Workspace, Project, Module, Cycle, ModuleIssue, CycleIssue
+DATA = json.loads(r'''${payload}''')
+ws = Workspace.objects.get(slug=DATA["workspace"])
+proj = Project.objects.get(workspace=ws, identifier=DATA["identifier"])
+modules = {m.name: m.id for m in Module.objects.filter(workspace=ws, project=proj, deleted_at__isnull=True)}
+cycles = {c.name: c.id for c in Cycle.objects.filter(workspace=ws, project=proj, deleted_at__isnull=True)}
+mi = ci = 0
+for l in DATA["links"]:
+    if l.get("module") in modules:
+        obj, created = ModuleIssue.objects.get_or_create(workspace=ws, project=proj, module_id=modules[l["module"]], issue_id=l["issueId"])
+        if created: mi += 1
+    if l.get("cycle") in cycles:
+        obj, created = CycleIssue.objects.get_or_create(workspace=ws, project=proj, cycle_id=cycles[l["cycle"]], issue_id=l["issueId"])
+        if created: ci += 1
+print("RESULT_JSON=" + json.dumps({"moduleLinks": mi, "cycleLinks": ci}))
+`;
+  return runPlanePython(py);
+}
+
+export function auditPlaneProject({ workspace, identifier }) {
+  const payload = JSON.stringify({ workspace, identifier }).replace(/'''/g, "\\'\\'\\'");
+  const py = `
+import json
+from plane.db.models import Workspace, Project, Label, IssueView, Module, Cycle, Issue, ModuleIssue, CycleIssue
+DATA = json.loads(r'''${payload}''')
+ws = Workspace.objects.get(slug=DATA["workspace"])
+proj = Project.objects.get(workspace=ws, identifier=DATA["identifier"], deleted_at__isnull=True)
+print("RESULT_JSON=" + json.dumps({
+    "features": {"module_view": proj.module_view, "cycle_view": proj.cycle_view, "issue_views_view": proj.issue_views_view, "page_view": proj.page_view},
+    "views": list(IssueView.objects.filter(workspace=ws, project=proj, deleted_at__isnull=True).values_list("name", flat=True)),
+    "labels": Label.objects.filter(workspace=ws, project=proj, deleted_at__isnull=True).count(),
+    "modules": Module.objects.filter(workspace=ws, project=proj, deleted_at__isnull=True).count(),
+    "cycles": Cycle.objects.filter(workspace=ws, project=proj, deleted_at__isnull=True).count(),
+    "issues": Issue.objects.filter(workspace=ws, project=proj, deleted_at__isnull=True).count(),
+    "moduleLinks": ModuleIssue.objects.filter(workspace=ws, project=proj, deleted_at__isnull=True).count(),
+    "cycleLinks": CycleIssue.objects.filter(workspace=ws, project=proj, deleted_at__isnull=True).count(),
+}))
+`;
+  return runPlanePython(py);
+}
+
 export function deriveProjectStructure({ workspace }) {
   const ticketsDir = join(workspace, "team", "tickets");
   const modules = new Map();
@@ -351,26 +396,34 @@ export async function importTickets({
     const board = planeBoardForTicket(fields, slots, boards);
     const labelIds = ticketLabelIds(fields, board, labels);
     const prev = mapping.tickets[ticketId];
+    const existingIssue = existing.get(ticketId);
     if (prev && prev.projectId === project.id && prev.issueId && prev.board) {
-      if (apply && labelIds.length) {
-        try {
-          await client.updateIssue(project.id, prev.issueId, { labels: labelIds });
-        } catch (e) {
-          log(`[warn] ${ticketId}: метки не обновлены (${e.message})`);
+      if (apply && labelIds.length && existingIssue) {
+        const cur = (existingIssue.labels || []).map((x) => (typeof x === "string" ? x : x?.id)).filter(Boolean).sort();
+        const want = [...labelIds].sort();
+        if (JSON.stringify(cur) !== JSON.stringify(want)) {
+          try {
+            await client.updateIssue(project.id, prev.issueId, { labels: labelIds });
+          } catch (e) {
+            log(`[warn] ${ticketId}: метки не обновлены (${e.message})`);
+          }
         }
       }
       skipped++;
       continue;
     }
     const stateName = planeStateForTicket(board, fields.state);
-    const existingIssue = existing.get(ticketId);
     if (existingIssue) {
       mapping.tickets[ticketId] = { issueId: existingIssue.id, projectId: project.id, board, state: stateName };
       if (apply && labelIds.length) {
-        try {
-          await client.updateIssue(project.id, existingIssue.id, { labels: labelIds });
-        } catch (e) {
-          log(`[warn] ${ticketId}: метки не обновлены (${e.message})`);
+        const cur = (existingIssue.labels || []).map((x) => (typeof x === "string" ? x : x?.id)).filter(Boolean).sort();
+        const want = [...labelIds].sort();
+        if (JSON.stringify(cur) !== JSON.stringify(want)) {
+          try {
+            await client.updateIssue(project.id, existingIssue.id, { labels: labelIds });
+          } catch (e) {
+            log(`[warn] ${ticketId}: метки не обновлены (${e.message})`);
+          }
         }
       }
       skipped++;

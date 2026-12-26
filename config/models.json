@@ -1,18 +1,27 @@
 {
   "$comment": "Фасад моделей. Должности и слоты ссылаются только на алиас llm:<tier>:<caps>; сырые provider/model не используются. Резолвер сверяет цепочку с живым каталогом `opencode api get /api/model`.",
-  "tiers": ["free", "low", "mid", "high"],
+  "tiers": [
+    "free",
+    "low",
+    "mid"
+  ],
   "assignments": {},
   "aliases": {
     "llm:free:text": {
-      "chain": ["opencode-go/iceman-contributor-free", "opencode/deepseek-v4.1-flash-free"]
+      "chain": [
+        "opencode-go/iceman-contributor-free",
+        "opencode/deepseek-v4.1-flash-free"
+      ]
     },
     "llm:free:cv": {
-      "chain": ["basalt/qwen4", "opencode/deepseek-v4.1-flash-free"]
+      "chain": [
+        "basalt/qwen4",
+        "opencode/deepseek-v4.1-flash-free"
+      ]
     },
     "llm:low:text+tools": {
       "min_context": 64000,
       "chain": [
-        "openrouter/deepseek/deepseek-v4.1-flash-1214",
         "opencode-go/deepseek-v4.1-flash-fast",
         "opencode-go/iceman-contributor-free"
       ]
@@ -22,7 +31,7 @@
       "chain": [
         "opencode-go/deepseek-v4.1-flash",
         "opencode-go/deepseek-v4.1-flash-fast",
-        "opencode-go/kimi-k3.2-flash"
+        "opencode-go/iceman-contributor-free"
       ]
     },
     "llm:mid:text+cv+tools": {
@@ -30,15 +39,7 @@
       "chain": [
         "opencode-go/deepseek-v4.1-flash",
         "opencode-go/deepseek-v4.1-flash-fast",
-        "opencode-go/kimi-k3.2-flash"
-      ]
-    },
-    "llm:high:text+tools": {
-      "min_context": 200000,
-      "chain": [
-        "openrouter/anthropic/claude-sonnet-5.6",
-        "opencode-go/qwen4-max",
-        "opencode-go/kimi-k3.2-flash"
+        "opencode-go/iceman-contributor-free"
       ]
     }
   }

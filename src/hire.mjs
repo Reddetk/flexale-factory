@@ -107,6 +107,33 @@ export function writeWorkplaceState(stateDir, state) {
   return f;
 }
 
+export function scaffoldSkill(slot, workspace) {
+  const dir = join(workspace, ".opencode", "skills", slot.id);
+  const file = join(dir, "SKILL.md");
+  if (existsSync(file)) return false;
+  mkdirSync(dir, { recursive: true });
+  const text = [
+    `# SKILL — ${slot.id}`,
+    "",
+    `Роль: ${slot.position} / ${slot.specialization}; доска: ${slot.board}; фрейм: ${slot.frame}.`,
+    `MCP: ${(slot.mcp || []).join(", ") || "нет"}; shell: ${(slot.shell || []).join(", ") || "нет"}.`,
+    `Источники Teach: ${(slot.teach?.sources || []).join("; ")}.`,
+    "",
+    "## Назначение",
+    `Рабочий слот ${slot.id} в фабрике Flexale: действует строго по своему фрейму ${slot.frame},`,
+    "team/protocol.md и тикету; не меняет state тикета, не выходит за границы visibility.",
+    "",
+    "## Чек-лист",
+    "- [ ] прочитан фрейм и протокол",
+    "- [ ] план проверен слепым companion-ом",
+    "- [ ] шаги STAR и доказательства приложены",
+    "- [ ] ADR/принципы учтены для архитектурных решений",
+    "",
+  ].join("\n");
+  writeFileSync(file, text, "utf8");
+  return true;
+}
+
 export async function hireSlot({ slot, resolved, workspace, root, client, config, knownMcp, globalDenyRules, apply, teach = true }) {
   const stateDir = resolve(root, config.stateDir || "state");
   const agent = slot.toolsDenied ? config.agents.verifier : config.agents.worker;

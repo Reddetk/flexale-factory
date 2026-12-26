@@ -1,21 +1,23 @@
 #!/usr/bin/env node
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { loadJson, checkModelsConfig, loadLiveCatalog, resolveAlias, parseAlias } from "./models.mjs";
 import { loadJsonFile, validateWorkplaces, loadKnownMcp } from "./workplaces.mjs";
-import { installAgentFiles, hireSlot, teachCheck } from "./hire.mjs";
+import { installAgentFiles, hireSlot, teachCheck, scaffoldSkill } from "./hire.mjs";
 import { OpenCodeClient, loadGlobalDenyRules } from "./opencode.mjs";
 import { validateBoards } from "./boards.mjs";
 import { validateEpics } from "./epics.mjs";
 import { validateCriteria } from "./criteria.mjs";
 import { validateAdrs } from "./adr.mjs";
+import { validateDocsConfig, validateProjectDocs } from "./docs.mjs";
+import { PlanePagesClient, planePagesConfigFromEnv } from "./plane-pages.mjs";
 import { validateBacklog, scoreItem, planSprint } from "./backlog.mjs";
 import { validateChangeRequests } from "./change-requests.mjs";
 import { validateSprintTypes, validateSprints } from "./sprints.mjs";
 import { validateCeremonies } from "./ceremonies.mjs";
 import { validateRefinement, refinementBoard } from "./refinement.mjs";
-import { createPlaneForFactory, ensureProject, ensureStates, ensurePlaneStructure, deriveProjectStructure, importTickets, PROJECT_STATES, LABEL_DEFS, PROJECT_VIEWS } from "./plane-bootstrap.mjs";
+import { createPlaneForFactory, ensureProject, ensureStates, ensurePlaneStructure, deriveProjectStructure, importTickets, syncIssueRelations, auditPlaneProject, PROJECT_STATES, LABEL_DEFS, PROJECT_VIEWS } from "./plane-bootstrap.mjs";
 import { PlaneBoard } from "./plane-board.mjs";
 import { initProject } from "./project-init.mjs";
 import { initWorkspace, checkWorkspace } from "./workspace.mjs";
@@ -315,6 +317,40 @@ function cmdAdrsCheck(flags) {
   );
   for (const e of res.errors) console.log(`[FAIL] ${e}`);
   return res.ok ? 0 : 1;
+}
+
+async function cmdDocsCheck(flags) {
+  const cfg = loadJsonFile(resolve(flags.docs || join(ROOT, "config", "docs.json")));
+  const res = validateDocsConfig(cfg);
+  let errors = [...res.errors];
+  let liveProjects = 0;
+  if (flags.live === true) {
+    const projectsDir = join(ROOT, "state", "projects");
+    if (existsSync(projectsDir)) {
+      const baseCfg = planePagesConfigFromEnv(process.env);
+      if (!baseCfg.email || !baseCfg.password) errors.push("docs --live: PLANE_ADMIN_EMAIL/PLANE_ADMIN_PASSWORD не заданы");
+      else {
+        let client = null;
+        for (const f of readdirSync(projectsDir).filter((x) => x.endsWith(".json"))) {
+          const st = loadJsonFile(join(projectsDir, f));
+          if (!st?.plane?.projectId) continue;
+          liveProjects++;
+          try {
+            if (!client) client = await new PlanePagesClient(baseCfg).login();
+            const pages = await client.listPages(st.plane.projectId);
+            const projectCheck = validateProjectDocs(pages, cfg);
+            errors.push(...projectCheck.errors.map((e) => `${st.identifier || f}: ${e}`));
+          } catch (e) {
+            errors.push(`${st.identifier || f}: docs live ошибка: ${e.message}`);
+          }
+        }
+      }
+    }
+  }
+  const ok = errors.length === 0;
+  console.log(`[${ok ? "ok" : "FAIL"}] docs: provider=${res.stats.provider || "?"} requiredPages=${res.stats.requiredPages || 0}${flags.live ? `, liveProjects=${liveProjects}` : ""}`);
+  for (const e of errors) console.log(`[FAIL] ${e}`);
+  return ok ? 0 : 1;
 }
 
 function backlogFiles(flags) {
@@ -624,6 +660,71 @@ async function cmdHire(flags) {
   return failed ? 1 : 0;
 }
 
+async function cmdStaffEnsure(flags) {
+  const { models, workplaces, factory, workspace, opencode, knownMcp } = loadAll(flags);
+  const v = validateWorkplaces(workplaces, { aliases: Object.keys(models.aliases || {}), knownMcp });
+  if (!v.ok) {
+    for (const e of v.errors) console.log(`[FAIL] ${e}`);
+    return 1;
+  }
+  const slots = selectSlots(v.slots, flags.only);
+  const catalog = catalogFromFlags(flags);
+  const { byAlias, errors } = resolveModelsFor(flags, models, slots, catalog);
+  if (errors.length) {
+    for (const e of errors) console.log(`[FAIL] ${e}`);
+    return 1;
+  }
+  const apply = flags.apply === true;
+  if (!apply) {
+    for (const slot of slots) console.log(`[dry] staff ${slot.id} (${slot.board})`);
+    console.log(`[dry] слотов: ${slots.length}; добавь --apply, чтобы создать сессии и активировать после Teach-scaffold`);
+    return 0;
+  }
+  for (const r of installAgentFiles(ROOT, workspace, factory.agentFiles || [])) {
+    if (r.changed) console.log(`[agents] ${r.target}`);
+  }
+  const client = new OpenCodeClient();
+  const agents = await client.listAgents(workspace);
+  const have = new Set(agents.map((a) => a.id ?? a.name));
+  const missingAgents = [factory.agents.worker, factory.agents.verifier].filter((id) => !have.has(id));
+  if (missingAgents.length) {
+    console.log(`[FAIL] OpenCode не видит агентов: ${missingAgents.join(", ")}`);
+    return 1;
+  }
+  const globalDenyRules = loadGlobalDenyRules(opencode);
+  let failed = 0;
+  let active = 0;
+  for (const slot of slots) {
+    try {
+      await hireSlot({
+        slot,
+        resolved: byAlias[slot.model],
+        workspace,
+        root: ROOT,
+        client,
+        config: factory,
+        knownMcp,
+        globalDenyRules,
+        apply: true,
+        teach: false,
+      });
+      const createdSkill = slot.toolsDenied ? false : scaffoldSkill(slot, workspace);
+      const r = teachCheck({ slot, workspace, root: ROOT, config: factory, apply: true, minBytes: factory.teach?.minSkillBytes ?? 200 });
+      if (r.ok) active++;
+      else {
+        failed++;
+        console.log(`[FAIL] ${slot.id}: ${r.reason}`);
+      }
+      console.log(`[staff] ${slot.id}: ${r.ok ? "active" : "FAIL"}${createdSkill ? " (skill scaffold)" : ""}`);
+    } catch (e) {
+      failed++;
+      console.log(`[FAIL] ${slot.id}: ${e.message}`);
+    }
+  }
+  console.log(`[staff] active=${active}/${slots.length}, failed=${failed}`);
+  return failed ? 1 : 0;
+}
+
 async function cmdTeachCheck(flags) {
   const { workplaces, factory, workspace, knownMcp, models } = loadAll(flags);
   const v = validateWorkplaces(workplaces, { aliases: Object.keys(models.aliases || {}), knownMcp });
@@ -728,19 +829,18 @@ async function cmdPlaneStatus(flags) {
     console.log(`[FAIL] проект ${def.identifier || def.name} не найден в Plane`);
     return 1;
   }
-  const states = await client.listStates(p.id);
+  const audit = auditPlaneProject({ workspace: planeCfg.workspace, identifier: p.identifier });
   const labels = await client.listLabels(p.id);
   const issues = await client.listAllIssues(p.id);
-  const modulesRes = await client.request("GET", `/workspaces/${planeCfg.workspace}/projects/${p.id}/modules/`);
-  const cyclesRes = await client.request("GET", `/workspaces/${planeCfg.workspace}/projects/${p.id}/cycles/`);
-  const modules = modulesRes?.results || modulesRes || [];
-  const cycles = cyclesRes?.results || cyclesRes || [];
+  const states = await client.listStates(p.id);
   const missing = PROJECT_STATES.map((s) => s.name).filter((n) => !states.some((s) => s.name === n));
   const needLabels = LABEL_DEFS.map((l) => l.name);
   const missingLabels = needLabels.filter((n) => !labels.some((l) => l.name === n));
-  const ok = !missing.length && !missingLabels.length;
+  const featuresOk = Object.values(audit.features).every(Boolean);
+  const viewsOk = audit.views.length >= 3;
+  const ok = !missing.length && !missingLabels.length && featuresOk && viewsOk;
   console.log(
-    `[${ok ? "ok" : "FAIL"}] Plane ${p.identifier}: ${p.name} (${p.id}) states=[${states.map((s) => s.name).join(", ")}] labels=${labels.length}/${needLabels.length} modules=${modules.length} cycles=${cycles.length} issues=${issues.length}${missing.length ? " missing=" + missing.join(",") : ""}${missingLabels.length ? " missingLabels=" + missingLabels.join(",") : ""}`,
+    `[${ok ? "ok" : "FAIL"}] Plane ${p.identifier}: ${p.name} (${p.id}) states=${states.length} labels=${labels.length}/${needLabels.length} features=${featuresOk ? "ok" : JSON.stringify(audit.features)} views=[${audit.views.join(", ")}] modules=${audit.modules} (links=${audit.moduleLinks}) cycles=${audit.cycles} (links=${audit.cycleLinks}) issues=${issues.length}${missing.length ? " missing=" + missing.join(",") : ""}${missingLabels.length ? " missingLabels=" + missingLabels.join(",") : ""}`,
   );
   return ok ? 0 : 1;
 }
@@ -784,6 +884,23 @@ async function cmdPlaneBootstrap(flags) {
     apply,
     log,
   });
+  if (apply && project.id && imp.mapping?.tickets) {
+    const links = [];
+    const ticketsDir = join(workspace, "team", "tickets");
+    if (existsSync(ticketsDir)) {
+      for (const f of readdirSync(ticketsDir).filter((x) => /^T-\d{4}\.md$/.test(x))) {
+        const { fields } = parseFrontMatter(readFileSync(join(ticketsDir, f), "utf8"));
+        const ticketId = fields.ticket || f.replace(".md", "");
+        const m = imp.mapping.tickets[ticketId];
+        if (!m) continue;
+        const module = /E-\d+/.exec(String(fields.parent || ""))?.[0] || null;
+        const cycle = /\bS-\d+\b/.exec(`${fields.title || ""} ${fields.sprint || ""}`)?.[0] || null;
+        if (module || cycle) links.push({ issueId: m.issueId, module, cycle });
+      }
+    }
+    const rel = syncIssueRelations({ workspace: planeCfg.workspace, identifier: project.identifier, links });
+    log(`[plane] связи issues: module=${rel.moduleLinks}, cycle=${rel.cycleLinks}`);
+  }
   console.log(
     `[${apply ? "ok" : "dry"}] Plane bootstrap: проект ${project.identifier} (${project.name}); тикеты создано=${imp.created}, пропущено=${imp.skipped}, всего=${imp.total}`,
   );
@@ -859,6 +976,7 @@ else if (cmd === "boards:check") code = cmdBoardsCheck(flags);
 else if (cmd === "epics:check") code = cmdEpicsCheck(flags);
 else if (cmd === "criteria:check") code = cmdCriteriaCheck(flags);
 else if (cmd === "adrs:check") code = cmdAdrsCheck(flags);
+else if (cmd === "docs:check") code = await cmdDocsCheck(flags);
 else if (cmd === "backlog:check") code = cmdBacklogCheck(flags);
 else if (cmd === "backlog:list") code = cmdBacklogList(flags);
 else if (cmd === "backlog:plan") code = cmdBacklogPlan(flags);
@@ -873,6 +991,7 @@ else if (cmd === "project:init") code = await cmdProjectInit(flags);
 else if (cmd === "workplaces:list") code = cmdWorkplacesList(flags);
 else if (cmd === "agents:install") code = await cmdAgentsInstall(flags);
 else if (cmd === "hire") code = await cmdHire(flags);
+else if (cmd === "staff:ensure") code = await cmdStaffEnsure(flags);
 else if (cmd === "teach:check") code = await cmdTeachCheck(flags);
 else if (cmd === "ingest") code = await cmdIngest(flags);
 else if (cmd === "dispatch") code = await cmdDispatch(flags);
@@ -883,12 +1002,13 @@ else if (cmd === "check") {
   const b = cmdBoardsCheck(flags);
   const e = cmdEpicsCheck(flags);
   const c = cmdCriteriaCheck(flags);
+  const dc = await cmdDocsCheck(flags);
   const bl = cmdBacklogCheck(flags);
   const cr = cmdChangeRequestsCheck(flags);
   const sp = cmdSprintsCheck(flags);
   const ce = cmdCeremoniesCheck(flags);
   const rf = cmdRefinementCheck(flags);
-  code = code || w || b || e || c || bl || cr || sp || ce || rf;
+  code = code || w || b || e || c || dc || bl || cr || sp || ce || rf;
 } else {
   console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | adrs:check | epics:check | backlog:check | backlog:list | backlog:plan | change-requests:check | sprints:check | ceremonies:check | refinement:check | refinement:board | plane:status | plane:bootstrap | project:init | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
   code = 2;

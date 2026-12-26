@@ -70,6 +70,8 @@ make test            # unit-тесты (Node >= 22)
 
 - `config/models.json` — **фасад моделей**: алиасы `llm:<tier>:<caps>` и пользовательские имена,
   `assignments`, резолвер сверяет с живым каталогом OpenCode; снимок `config/catalog.snapshot.json`.
+  Дорогие модели (Claude Sonnet / `llm:high`) удалены: рабочее пространство использует только
+  `deepseek-v4.1-flash`, `qwen4`/free-модели и `iceman-contributor-free`.
 - `config/boards.json` — **две доски в одном Plane-проекте** (`FACTORY`, `:8088`):
   - **Kanban** — обеспечивающие роли: `discovery-researcher`, `product-manager`, `business-analyst`,
     `system-analyst`, **`architect`** (2 слота: `solution`/`review`), `devops`; непрерывный поток,

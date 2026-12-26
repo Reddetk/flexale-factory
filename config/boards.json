@@ -12,10 +12,12 @@
       ],
       "stateToPhase": {
         "In Progress": "build",
+        "In Review": "accept",
         "Done": "close"
       },
       "advance": {
-        "build": "Done"
+        "build": "In Review",
+        "accept": "Done"
       },
       "transitions": {
         "To Do": [

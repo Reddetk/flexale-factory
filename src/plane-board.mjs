@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PlaneClient, planeConfigFromFactory } from "./plane.mjs";
 
@@ -11,8 +11,10 @@ export class PlaneBoard {
     this.mapping = existsSync(this.mapPath) ? JSON.parse(readFileSync(this.mapPath, "utf8")) : { tickets: {} };
     this.mapping.tickets = this.mapping.tickets || {};
     this.project = null;
+    this.projectsById = new Map();
     this.statesByName = {};
     this.statesById = {};
+    this.statesByProject = {};
     this.ticketCache = new Map();
   }
 
@@ -30,7 +32,7 @@ export class PlaneBoard {
     writeFileSync(this.mapPath, JSON.stringify(this.mapping, null, 2) + "\n", "utf8");
   }
 
-  // Один Plane-проект; состояния общие для Kanban/Scrum-бордов.
+  // Основной проект (config.project) + проекты, созданные project:init (state/projects/*.json).
   async syncLight() {
     const projects = await this.client.listProjects();
     const def = this.cfg.project || {};
@@ -38,16 +40,40 @@ export class PlaneBoard {
       projects.find((x) => String(x.identifier || "").toLowerCase() === String(def.identifier || "").toLowerCase()) ||
       projects.find((x) => def.name && x.name === def.name) ||
       null;
-    this.statesByName = {};
-    this.statesById = {};
-    if (this.project) {
-      const states = await this.client.listStates(this.project.id);
-      for (const s of states) {
-        this.statesByName[s.name] = s;
-        this.statesById[s.id] = s;
+    this.projectsById = new Map();
+    if (this.project) this.projectsById.set(this.project.id, this.project);
+    const projectsDir = join(this.root, "state", "projects");
+    if (existsSync(projectsDir)) {
+      for (const f of readdirSync(projectsDir).filter((x) => x.endsWith(".json"))) {
+        try {
+          const st = JSON.parse(readFileSync(join(projectsDir, f), "utf8"));
+          const pid = st?.plane?.projectId;
+          const p = pid && projects.find((x) => x.id === pid);
+          if (p && !this.projectsById.has(p.id)) this.projectsById.set(p.id, p);
+        } catch {
+          /* битый state/project пропускаем */
+        }
       }
     }
+    this.statesByProject = {};
+    for (const pid of this.projectsById.keys()) {
+      const states = await this.client.listStates(pid);
+      const byName = {};
+      const byId = {};
+      for (const s of states) {
+        byName[s.name] = s;
+        byId[s.id] = s;
+      }
+      this.statesByProject[pid] = { byName, byId };
+    }
+    const main = this.project ? this.statesByProject[this.project.id] : null;
+    this.statesByName = main?.byName || {};
+    this.statesById = main?.byId || {};
     return this;
+  }
+
+  isWatchedProject(projectId) {
+    return this.projectsById.has(projectId);
   }
 
   async sync() {
@@ -63,7 +89,7 @@ export class PlaneBoard {
       "GET",
       `/workspaces/${this.cfg.workspace}/projects/${projectId}/work-items/${m.issueId}/`,
     );
-    const st = this.statesById[issue.state];
+    const st = (this.statesByProject?.[projectId]?.byId || this.statesById)[issue.state];
     const item = {
       ticketId,
       issueId: m.issueId,
@@ -87,27 +113,29 @@ export class PlaneBoard {
 
   async refreshMapped() {
     const items = new Map();
-    if (!this.project?.id) return items;
-    const issues = await this.client.listAllIssues(this.project.id);
-    const byId = new Map(issues.map((i) => [i.id, i]));
-    for (const [ticketId, m] of Object.entries(this.mapping.tickets || {})) {
-      if (m.projectId !== this.project.id || !m.board) continue;
-      const issue = byId.get(m.issueId);
-      if (!issue) continue;
-      const st = this.statesById[issue.state];
-      const item = {
-        ticketId,
-        issueId: m.issueId,
-        projectId: m.projectId,
-        board: m.board,
-        stateId: issue.state,
-        stateName: st ? st.name : m.state || "",
-        name: issue.name || "",
-        labels: issue.labels || [],
-      };
-      if (item.stateName && m.state !== item.stateName) m.state = item.stateName;
-      this.ticketCache.set(ticketId, item);
-      items.set(ticketId, item);
+    for (const projectId of this.projectsById.keys()) {
+      const issues = await this.client.listAllIssues(projectId);
+      const byId = new Map(issues.map((i) => [i.id, i]));
+      const stateMap = this.statesByProject[projectId]?.byId || {};
+      for (const [ticketId, m] of Object.entries(this.mapping.tickets || {})) {
+        if (m.projectId !== projectId || !m.board) continue;
+        const issue = byId.get(m.issueId);
+        if (!issue) continue;
+        const st = stateMap[issue.state];
+        const item = {
+          ticketId,
+          issueId: m.issueId,
+          projectId: m.projectId,
+          board: m.board,
+          stateId: issue.state,
+          stateName: st ? st.name : m.state || "",
+          name: issue.name || "",
+          labels: issue.labels || [],
+        };
+        if (item.stateName && m.state !== item.stateName) m.state = item.stateName;
+        this.ticketCache.set(ticketId, item);
+        items.set(ticketId, item);
+      }
     }
     return items;
   }
@@ -142,10 +170,11 @@ export class PlaneBoard {
   async setTicketState(ticketId, stateName) {
     const t = this.ticket(ticketId);
     if (!t || !t.projectId) throw new Error(`Plane: тикет ${ticketId} не найден среди work items (сделай plane:bootstrap)`);
-    const st = this.statesByName[stateName];
+    const byName = this.statesByProject?.[t.projectId]?.byName || this.statesByName;
+    const st = byName[stateName];
     if (!st) {
       throw new Error(
-        `Plane: state "${stateName}" не найден в проекте ${this.cfg.project?.identifier || "?"} (есть: ${Object.keys(this.statesByName).join(", ")})`,
+        `Plane: state "${stateName}" не найден в проекте ${t.projectId} (есть: ${Object.keys(byName).join(", ")})`,
       );
     }
     await this.client.updateIssue(t.projectId, t.issueId, { state: st.id });

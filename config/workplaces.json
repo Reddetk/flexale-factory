@@ -338,7 +338,7 @@
         "dod-criteria"
       ],
       "frame": "team/frames/pm.md",
-      "model": "llm:high:text+tools",
+      "model": "llm:mid:text+tools",
       "mcp": [
         "open-notebook",
         "browse"

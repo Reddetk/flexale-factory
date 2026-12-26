@@ -520,6 +520,7 @@ export class Dispatcher {
     const qa = this.requireActiveSlot(qaSlotId);
     const planRel = t.fields.plan_ref;
     let issues = "";
+    let reply = "";
     for (let round = 1; round <= 2; round++) {
       const prompt = [
         `FACTORY-TICKET {"ticket":"${ticketId}","slot":"${qaSlotId}","stage":"accept"}`,
@@ -528,15 +529,33 @@ export class Dispatcher {
         "Поле state не меняй, тикет на доске не двигай. Если что-то не подтверждено — не подписывай, напиши чего не хватает в ответе.",
         issues ? `\nПредыдущая попытка не принята гейтом:\n${issues.slice(0, 1200)}` : "",
       ].join("\n");
-      await this.ask(qa.sessionID, prompt);
+      reply = await this.ask(qa.sessionID, prompt);
       const g = this.gate(this.workspace, ticketRel, "done");
       if (g.ok) {
         this.log(`[accept] ${ticketId}: DoD — pass`);
-        return;
+        const dodSlotId = this.factory.dodSlot || "dod-agent-dod-criteria";
+        try {
+          const dod = this.requireActiveSlot(dodSlotId);
+          const dodReply = await this.ask(
+            dod.sessionID,
+            [
+              `FACTORY-DOD {"ticket":"${ticketId}","slot":"${dodSlotId}","stage":"dod-check"}`,
+              "Проверь Definition of Done по config/criteria/dod.json (team/criteria/dod.json): AC закрыты, evidence с командами/результатами/датой, reviewed_by ≠ owner, verifier pass, контракт/секреты/хвосты. Не меняй state тикета.",
+              "Ответь коротко: pass/fail и чего не хватает (advisory).",
+            ].join("\n"),
+          );
+          this.log(`[accept] ${ticketId}: dod-agent — ${String(dodReply).replace(/\s+/g, " ").slice(0, 160)}`);
+        } catch (e) {
+          this.log(`[accept] ${ticketId}: dod-agent не вызван (${e.message})`);
+        }
+        return { ok: true, reply };
       }
       issues = g.output;
     }
-    throw new Error(`гейт done не пройден после 2 попыток:\n${issues.slice(0, 1200)}`);
+    const err = new Error(`гейт done не пройден после 2 попыток:\n${issues.slice(0, 1200)}`);
+    err.qaReply = reply;
+    err.gateIssues = issues;
+    throw err;
   }
 
   async runPhase(ticketId, phase) {
@@ -582,6 +601,21 @@ export class Dispatcher {
     } catch (e) {
       await this.restoreStateIfChanged(ticketId, initialState, run);
       run.phases = run.phases || {};
+      // QA не принял работу: companion возвращает тикет в rework или Blocked (не оставляет в In QA навсегда).
+      if (phase === "accept" && typeof e.qaReply === "string" && e.qaReply.length >= 0) {
+        const blocked = /blocked|блок|нет доступа|недоступ|заблок|жду ответ|внешн/i.test(`${e.qaReply} ${e.gateIssues || ""}`);
+        const target = blocked ? "Blocked" : "In Dev";
+        await this.applyState(ticketId, target);
+        run.transitions = run.transitions || [];
+        run.transitions.push({ from: initialState, to: target, by: "companion", phase: "accept-rework", reason: blocked ? "blocked" : "bugs", at: new Date().toISOString() });
+        delete run.phases.build;
+        delete run.phases.accept;
+        delete run.phases.close;
+        run.phases.accept = { status: "rework", at: new Date().toISOString(), target, error: e.message };
+        this.writeRun(run);
+        this.log(`[companion] ${ticketId}: ${initialState} -> ${target} (QA rework${blocked ? ", blocked" : ", bugs"})`);
+        return { ok: false, ticket: ticketId, phase, rework: true, target };
+      }
       run.phases[phase] = { status: "blocked", at: new Date().toISOString(), error: e.message };
       this.writeRun(run);
       throw e;

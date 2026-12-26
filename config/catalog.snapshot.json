@@ -1,62 +1,6 @@
 [
   {
     "providerID": "opencode-go",
-    "id": "kimi-k3.2-flash",
-    "name": "Kimi K3.2 Flash",
-    "status": "active",
-    "enabled": true,
-    "capabilities": {
-      "input": [
-        "text",
-        "image",
-        "video"
-      ],
-      "tools": true
-    },
-    "limit": {
-      "context": 1048576
-    },
-    "cost": [
-      {
-        "input": 0.3,
-        "output": 1.2,
-        "cache": {
-          "read": 0.006,
-          "write": 0.3
-        }
-      }
-    ]
-  },
-  {
-    "providerID": "openrouter",
-    "id": "anthropic/claude-sonnet-5.6",
-    "name": "Claude Sonnet 5.6",
-    "status": "active",
-    "enabled": true,
-    "capabilities": {
-      "input": [
-        "text",
-        "image",
-        "pdf"
-      ],
-      "tools": true
-    },
-    "limit": {
-      "context": 432000
-    },
-    "cost": [
-      {
-        "input": 2,
-        "output": 10,
-        "cache": {
-          "read": 0.1,
-          "write": 2.5
-        }
-      }
-    ]
-  },
-  {
-    "providerID": "opencode-go",
     "id": "deepseek-v4.1-flash-fast",
     "name": "DeepSeek V4.1 Flash 1214 Fast",
     "status": "active",
@@ -110,33 +54,6 @@
     ]
   },
   {
-    "providerID": "openrouter",
-    "id": "deepseek/deepseek-v4.1-flash-1214",
-    "name": "DeepSeek V4.1 Flash 1214",
-    "status": "active",
-    "enabled": true,
-    "capabilities": {
-      "input": [
-        "text",
-        "image"
-      ],
-      "tools": true
-    },
-    "limit": {
-      "context": 1048576
-    },
-    "cost": [
-      {
-        "input": 0.02,
-        "output": 0.1,
-        "cache": {
-          "read": 0.018,
-          "write": 0
-        }
-      }
-    ]
-  },
-  {
     "providerID": "opencode",
     "id": "deepseek-v4.1-flash-free",
     "name": "DeepSeek V4.1 Flash 1214 Free",
@@ -159,34 +76,6 @@
         "cache": {
           "read": 0,
           "write": 0
-        }
-      }
-    ]
-  },
-  {
-    "providerID": "opencode-go",
-    "id": "qwen4-max",
-    "name": "Qwen4 Max",
-    "status": "active",
-    "enabled": true,
-    "capabilities": {
-      "input": [
-        "text",
-        "image",
-        "video"
-      ],
-      "tools": true
-    },
-    "limit": {
-      "context": 1000000
-    },
-    "cost": [
-      {
-        "input": 1.5,
-        "output": 4.5,
-        "cache": {
-          "read": 0.075,
-          "write": 1.875
         }
       }
     ]

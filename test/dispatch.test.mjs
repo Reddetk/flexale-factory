@@ -218,6 +218,39 @@ test("dispatcher runs plan -> execute -> accept; state is never modified by disp
   }
 });
 
+test("QA reject: companion returns In QA -> In Dev/Blocked and clears phases for retry", async () => {
+  for (const [reply, expected] of [["Нашёл баг: кнопка не работает", "In Dev"], ["Blocked: нет доступа к внешнему API", "Blocked"]]) {
+    const fx = makeFixture();
+    try {
+      const ticketAbs = join(fx.dir, "team", "tickets", "T-9001.md");
+      let text = readFileSync(ticketAbs, "utf8");
+      text = setFrontMatterField(text, "state", "In QA");
+      text = setFrontMatterField(text, "plan_ref", '"team/plans/P-0001.md"');
+      writeFileSync(ticketAbs, text, "utf8");
+      const d = new Dispatcher({
+        root: fx.dir,
+        workspace: fx.dir,
+        slots: fx.slots,
+        factory: fx.factory,
+        client: new FakeClient((id) => (id === "ses_qa" ? reply : "")),
+        gate: (ws, rel, stage) => (stage === "done" ? { ok: false, output: "gate done failed" } : { ok: true, output: "" }),
+      });
+      d.writeRun({ ticket: "T-9001", phases: { build: { status: "done", at: "x" } }, transitions: [] });
+      const r = await d.runPhase("T-9001", "accept");
+      assert.equal(r.rework, true);
+      assert.equal(r.target, expected);
+      assert.equal(parseFrontMatter(readFileSync(ticketAbs, "utf8")).fields.state, expected);
+      const run = d.readRun("T-9001");
+      assert.equal(run.transitions.at(-1).to, expected);
+      assert.equal(run.transitions.at(-1).phase, "accept-rework");
+      assert.equal(run.phases.build, undefined);
+      assert.equal(run.phases.accept.status, "rework");
+    } finally {
+      rmSync(fx.dir, { recursive: true, force: true });
+    }
+  }
+});
+
 test("worker slot resolution: requires area for multi-slot position", () => {
   const fx = makeFixture();
   try {

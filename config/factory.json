@@ -39,7 +39,9 @@
     "step": "verifier-step-critic"
   },
   "qaSlot": "qa-manual-explorer-1",
+  "dodSlot": "dod-agent-dod-criteria",
   "planeWebhookPath": "/hooks/plane",
   "planeWebhookSecret": "",
-  "planePollMs": 300000
+  "planePollMs": 300000,
+  "gitlabPollMs": 15000
 }

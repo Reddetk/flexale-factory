@@ -34,7 +34,7 @@ node src/cli.mjs serve                                # HTTP :4310 + inbox + т�
 npm test                  # unit-тесты
 ```
 
-Триггеры: человек/Plane двигает карточку (`To Do → In Progress → In Review → To Test → Done`) → состояние тикета (`state`) в `team/tickets` или вебхук `/hooks/plane` → диспетчер запускает фазу (`plan → execute → accept → close`). Агенты и диспетчер `state` не меняют; диспетчер только пишет артефакты/вердикты и `state/runs/<ticket>.json`.
+Триггеры и переходы: человек/Plane двигает карточку в `In Progress` → фаза `build` (план → слепые проверки → выполнение шагов → проверки шагов) → если **companion** (проверяющие) подтвердил критерии, только тогда тикет двигается в `To Test`; `To Test` → фаза `accept` (QA заполняет evidence) → companion подтвердил DoD → `Done`. Воркер не двигает тикет: если он изменил `state`, диспетчер откатывает; агенты (`in_progress`-статус) сами статусы на доске не меняют. Названия сессий — английское животное + должность: `fox-verifier`, `owl-verifier`, `wolf-qa`, `lynx-backend-dev`, `otter-backend-dev`.
 
 План и таблица защиты от прошлых ошибок — `docs/PLAN.md`.
 

@@ -1,9 +1,39 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { buildPermissions } from "./permissions.mjs";
 
-const ALLOW_BASE = ["read", "edit", "glob", "grep", "webfetch", "websearch", "skill", "execute"];
-const DENY_BASE = ["subagent", "question"];
+const ANIMALS = [
+  "fox", "owl", "bear", "wolf", "lynx", "otter", "badger", "falcon", "heron", "panda",
+  "koala", "tiger", "raven", "bison", "moose", "whale", "shark", "crab", "gecko", "ibex",
+  "jackal", "kiwi", "lemur", "marten", "newt", "oryx", "puffin", "quail", "robin", "seal",
+  "tapir", "urchin", "viper", "walrus", "yak", "zebra", "beaver", "condor", "dingo", "eagle",
+  "ferret", "gopher", "hare", "iguana", "jaguar", "kestrel", "lobster", "marmot", "narwhal", "osprey",
+];
+
+function pickAnimal(stateDir, slotId) {
+  const existing = readWorkplaceState(stateDir, slotId);
+  if (existing?.animal) return existing.animal;
+  let used = new Set();
+  try {
+    for (const f of readdirSync(join(stateDir, "workplaces"))) {
+      if (!f.endsWith(".json")) continue;
+      try {
+        const st = JSON.parse(readFileSync(join(stateDir, "workplaces", f), "utf8"));
+        if (st.animal) used.add(st.animal);
+      } catch {
+        /* ignore */
+      }
+    }
+  } catch {
+    /* state dir may not exist yet */
+  }
+  for (const a of ANIMALS) if (!used.has(a)) return a;
+  return `animal${used.size + 1}`;
+}
+
+function sessionTitle(animal, slot) {
+  return `${animal}-${slot.position}`;
+}
 
 export function buildInstructions(slot) {
   return {
@@ -81,6 +111,8 @@ export async function hireSlot({ slot, resolved, workspace, root, client, config
   const agent = slot.toolsDenied ? config.agents.verifier : config.agents.worker;
   const existing = readWorkplaceState(stateDir, slot.id);
   const now = new Date().toISOString();
+  const animal = pickAnimal(stateDir, slot.id);
+  const title = existing?.title || sessionTitle(animal, slot);
 
   if (!apply) {
     return {
@@ -88,7 +120,8 @@ export async function hireSlot({ slot, resolved, workspace, root, client, config
       slot: slot.id,
       agent,
       model: resolved.model,
-      title: `factory:${slot.id}`,
+      animal,
+      title,
       instructions: Object.keys(buildInstructions(slot)).length,
       permissions: buildPermissions(slot, { knownMcp, globalDenyRules }).length,
     };
@@ -96,17 +129,23 @@ export async function hireSlot({ slot, resolved, workspace, root, client, config
 
   if (existing?.sessionID) {
     const alive = await client.getSession(existing.sessionID);
-    if (alive) return { action: "keep", slot: slot.id, sessionID: existing.sessionID, status: existing.status };
+    if (alive) {
+      if (!existing.animal || existing.title !== title) {
+        if (typeof client.updateSession === "function") await client.updateSession(existing.sessionID, { title });
+        writeWorkplaceState(stateDir, { ...existing, animal, title, updatedAt: now });
+      }
+      return { action: "keep", slot: slot.id, sessionID: existing.sessionID, status: existing.status, animal, title };
+    }
   }
 
   const permissions = buildPermissions(slot, { knownMcp, globalDenyRules });
   const session = await client.createSession({
-    title: `factory:${slot.id}`,
+    title,
     agent,
     model: { providerID: resolved.providerID, id: resolved.id },
     location: { directory: workspace },
     permissions,
-    metadata: { factory: { slot: slot.id, position: slot.position, specialization: slot.specialization } },
+    metadata: { factory: { slot: slot.id, position: slot.position, specialization: slot.specialization, animal } },
   });
   for (const [key, value] of Object.entries(buildInstructions(slot))) {
     await client.putInstruction(session.id, key, value);
@@ -120,6 +159,8 @@ export async function hireSlot({ slot, resolved, workspace, root, client, config
     position: slot.position,
     department: slot.department,
     specialization: slot.specialization,
+    animal,
+    title,
     modelAlias: slot.model,
     model: resolved.model,
     providerID: resolved.providerID,
@@ -132,7 +173,7 @@ export async function hireSlot({ slot, resolved, workspace, root, client, config
     updatedAt: now,
   };
   writeWorkplaceState(stateDir, state);
-  return { action: "hired", slot: slot.id, sessionID: session.id, status: state.status };
+  return { action: "hired", slot: slot.id, sessionID: session.id, status: state.status, animal, title };
 }
 
 export function teachCheck({ slot, workspace, root, config, apply, minBytes = 200 }) {

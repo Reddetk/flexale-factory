@@ -102,6 +102,11 @@ export class OpenCodeClient {
     const j = await this.request("GET", "/api/session/active");
     return j?.data || {};
   }
+
+  async updateSession(sessionID, patch) {
+    const j = await this.request("PATCH", `/api/session/${sessionID}`, patch);
+    return j?.data ?? j;
+  }
 }
 
 export function loadGlobalDenyRules(opencodeConfig) {

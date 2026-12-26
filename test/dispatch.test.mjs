@@ -28,7 +28,9 @@ test("front matter helpers and JSON extraction", () => {
   assert.equal(extractJsonObject("без json"), null);
   const p = appendVerdict("# plan\n", { stage: "plan", verdict: "pass", verifier_model: "m" });
   assert.match(p, /```json/);
-  assert.equal(phaseForState("In Review"), "execute");
+  assert.equal(phaseForState("In Review"), null);
+  assert.equal(phaseForState("In Progress"), "build");
+  assert.equal(phaseForState("To Test"), "accept");
   assert.equal(phaseForState("To Do"), null);
 });
 
@@ -76,7 +78,8 @@ function makeFixture() {
     stateDir: "state",
     verifiers: { plan: "verifier-plan-critic", decompose: "verifier-decompose-critic", step: "verifier-step-critic" },
     qaSlot: "qa-manual-explorer-1",
-    stateToPhase: { "In Progress": "plan", "In Review": "execute", "To Test": "accept", Done: "close" },
+    stateToPhase: { "In Progress": "build", "To Test": "accept", Done: "close" },
+    advance: { build: "To Test", accept: "Done" },
   };
   return { dir, ticketText, slots, factory };
 }
@@ -188,13 +191,20 @@ test("dispatcher runs plan -> execute -> accept; state is never modified by disp
     assert.equal(r1.ok, true);
     const r2 = await d.runPhase("T-9001", "execute");
     assert.equal(r2.ok, true);
+    const ticketAbs = join(fx.dir, "team", "tickets", "T-9001.md");
+    // воркер не двигал state; теперь человек/доска переводит в To Test -> фаза accept
+    assert.equal(parseFrontMatter(readFileSync(ticketAbs, "utf8")).fields.state, "In Progress");
+    writeFileSync(ticketAbs, setFrontMatterField(readFileSync(ticketAbs, "utf8"), "state", "To Test"), "utf8");
     const r3 = await d.runPhase("T-9001", "accept");
     assert.equal(r3.ok, true);
-    assert.equal(parseFrontMatter(readFileSync(join(fx.dir, "team", "tickets", "T-9001.md"), "utf8")).fields.state, "In Progress");
+    // companion подтвердил критерии -> To Test -> Done
+    assert.equal(parseFrontMatter(readFileSync(ticketAbs, "utf8")).fields.state, "Done");
     const run = d.readRun("T-9001");
     assert.equal(run.phases.plan.status, "done");
     assert.equal(run.phases.execute.status, "done");
     assert.equal(run.phases.accept.status, "done");
+    assert.equal(run.transitions.at(-1).by, "companion");
+    assert.equal(run.transitions.at(-1).to, "Done");
   } finally {
     rmSync(fx.dir, { recursive: true, force: true });
   }
@@ -240,7 +250,7 @@ test("inbox ingestion moves ticket and stamps dispatch: auto", () => {
 
 test("plane event maps ticket and phase; signature verify works", () => {
   const payload = { data: { name: "T-0123: fix", state: "In Progress" } };
-  assert.deepEqual(planeEventToDispatch(payload, { stateToPhase: { "In Progress": "plan" } }), { ticket: "T-0123", phase: "plan" });
+  assert.deepEqual(planeEventToDispatch(payload, { stateToPhase: { "In Progress": "build" } }), { ticket: "T-0123", phase: "build" });
   assert.equal(planeEventToDispatch({ data: {} }, {}), null);
   const raw = '{"a":"T-0123"}';
   const secret = "s3";

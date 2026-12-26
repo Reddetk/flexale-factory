@@ -112,6 +112,7 @@ test("hireSlot apply creates session, instructions, Teach prompt and state; seco
     assert.equal(r.action, "hired");
     assert.equal(client.created.length, 1);
     assert.equal(client.created[0].input.agent, "factory-worker");
+    assert.match(client.created[0].input.title, /^[a-z]+-dev$/);
     assert.deepEqual(client.created[0].input.model, { providerID: resolved.providerID, id: resolved.id });
     assert.equal(client.created[0].input.location.directory, dir);
     assert.ok(client.created[0].input.permissions.length > 0);

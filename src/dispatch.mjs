@@ -127,8 +127,7 @@ export function runGateCmd(workspace, ticketRel, stage) {
 export function phaseForState(state, map = {}) {
   const s = String(state || "").trim().toLowerCase();
   const defaults = {
-    "in progress": "plan",
-    "in review": "execute",
+    "in progress": "build",
     "to test": "accept",
     done: "close",
   };
@@ -251,6 +250,22 @@ export class Dispatcher {
     const r = this.gate(this.workspace, ticketRel, stage);
     if (!r.ok) throw new Error(`гейт ${stage} не пройден:\n${r.output.slice(0, 1500)}`);
     return r;
+  }
+  ticketState(ticketId) {
+    const p = join(this.workspace, "team", "tickets", `${ticketId}.md`);
+    return parseFrontMatter(readFileSync(p, "utf8")).fields.state || "";
+  }
+  setTicketState(ticketId, state) {
+    const p = join(this.workspace, "team", "tickets", `${ticketId}.md`);
+    writeFileSync(p, setFrontMatterField(readFileSync(p, "utf8"), "state", state), "utf8");
+  }
+  restoreStateIfChanged(ticketId, expected, run) {
+    const now = this.ticketState(ticketId);
+    if (now !== expected) {
+      this.setTicketState(ticketId, expected);
+      run.stateGuard = `state "${expected}" -> "${now}" возвращён: двигать тикет может только companion`;
+      this.log(`[companion] ${ticketId}: ${run.stateGuard}`);
+    }
   }
   allocatePlanRel() {
     const dir = join(this.workspace, "team", "plans");
@@ -497,20 +512,36 @@ export class Dispatcher {
   async runPhase(ticketId, phase) {
     const ticketRel = `team/tickets/${ticketId}.md`;
     if (!existsSync(join(this.workspace, ticketRel))) throw new Error(`нет тикета ${ticketRel}`);
-    if (!["plan", "execute", "accept", "close"].includes(phase)) throw new Error(`неизвестная фаза ${phase}`);
+    if (!["plan", "execute", "build", "accept", "close"].includes(phase)) throw new Error(`неизвестная фаза ${phase}`);
     const run = this.readRun(ticketId);
     run.ticket = ticketId;
     run.phase = phase;
+    const initialState = this.ticketState(ticketId);
     try {
       if (phase === "plan") await this.phasePlan(ticketId, ticketRel);
       else if (phase === "execute") await this.phaseExecute(ticketId, ticketRel);
-      else if (phase === "accept") await this.phaseAccept(ticketId, ticketRel);
+      else if (phase === "build") {
+        await this.phasePlan(ticketId, ticketRel);
+        await this.phaseExecute(ticketId, ticketRel);
+      } else if (phase === "accept") await this.phaseAccept(ticketId, ticketRel);
       else this.gateOrThrow(ticketRel, "done");
+
+      // исполнитель не двигает тикет: state, изменённый воркером, откатывается
+      this.restoreStateIfChanged(ticketId, initialState, run);
+      // companion (проверяющий) дал pass на всех гейтах фазы -> только теперь тикет двигается дальше
+      const target = (this.factory.advance || {})[phase];
+      if (target) {
+        this.setTicketState(ticketId, target);
+        run.transitions = run.transitions || [];
+        run.transitions.push({ from: initialState, to: target, by: "companion", phase, at: new Date().toISOString() });
+        this.log(`[companion] ${ticketId}: ${initialState} -> ${target} (критерии подтверждены)`);
+      }
       run.phases = run.phases || {};
       run.phases[phase] = { status: "done", at: new Date().toISOString() };
       this.writeRun(run);
       return { ok: true, ticket: ticketId, phase };
     } catch (e) {
+      this.restoreStateIfChanged(ticketId, initialState, run);
       run.phases = run.phases || {};
       run.phases[phase] = { status: "blocked", at: new Date().toISOString(), error: e.message };
       this.writeRun(run);

@@ -16,10 +16,13 @@
   },
   "inboxDir": "inbox",
   "stateToPhase": {
-    "In Progress": "plan",
-    "In Review": "execute",
+    "In Progress": "build",
     "To Test": "accept",
     "Done": "close"
+  },
+  "advance": {
+    "build": "To Test",
+    "accept": "Done"
   },
   "verifiers": {
     "plan": "verifier-plan-critic",

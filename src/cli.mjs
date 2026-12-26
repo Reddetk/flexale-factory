@@ -274,9 +274,11 @@ async function cmdHire(flags) {
         globalDenyRules,
         apply,
       });
-      if (r.action === "keep") console.log(`[keep] ${slot.id} -> ${r.sessionID}`);
+      if (r.action === "keep") console.log(`[keep] ${slot.id} -> ${r.sessionID} (${r.title || "?"})`);
       else if (r.action === "hired")
-        console.log(`[hired] ${slot.id} -> ${r.sessionID} (${r.status === "teach" ? "Teach запущен" : "active: Teach не требуется"})`);
+        console.log(
+          `[hired] ${slot.id} -> ${r.sessionID} (${r.title}; ${r.status === "teach" ? "Teach запущен" : "active: Teach не требуется"})`,
+        );
       else
         console.log(
           `[dry] create ${slot.id} | agent=${r.agent} | model=${r.model} | title=${r.title} | instructions=${r.instructions} | rules=${r.permissions}`,

@@ -8,6 +8,7 @@ const base = () => ({
     {
       id: "dev",
       department: "delivery",
+      board: "sprint",
       count: 2,
       specializations: ["auth", "ai"],
       frame: "team/frames/dev.md",
@@ -20,6 +21,7 @@ const base = () => ({
     {
       id: "verifier",
       department: "assurance",
+      board: "sprint",
       count: 1,
       specializations: ["step-critic"],
       frame: "team/frames/qa.md",

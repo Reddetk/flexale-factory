@@ -14,6 +14,7 @@ export function expandSlots(config) {
         id: `${pos.id}-${spec}`,
         position: pos.id,
         department: pos.department,
+        board: pos.board,
         specialization: spec,
         frame: pos.frame,
         model: pos.model,
@@ -46,6 +47,7 @@ export function validateWorkplaces(config, { aliases = null, knownMcp = null } =
     if (new Set(specs).size !== specs.length) errors.push(`${p}: специализации повторяются`);
     if (pos.count !== specs.length) errors.push(`${p}: count=${pos.count} ≠ ${specs.length} специализаций`);
 
+    if (!["kanban", "sprint"].includes(pos.board)) errors.push(`${p}: board должен быть kanban или sprint`);
     if (!pos.frame) errors.push(`${p}: нет frame`);
     if (!pos.model) errors.push(`${p}: нет model`);
     else if (aliases && !aliases.includes(pos.model)) errors.push(`${p}: модель ${pos.model} не описана в models.json`);

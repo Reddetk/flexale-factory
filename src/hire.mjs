@@ -41,6 +41,7 @@ export function buildInstructions(slot) {
       slot: slot.id,
       position: slot.position,
       department: slot.department,
+      board: slot.board,
       specialization: slot.specialization,
       frame: slot.frame,
       model: slot.model,
@@ -130,9 +131,12 @@ export async function hireSlot({ slot, resolved, workspace, root, client, config
   if (existing?.sessionID) {
     const alive = await client.getSession(existing.sessionID);
     if (alive) {
-      if (!existing.animal || existing.title !== title) {
+      for (const [key, value] of Object.entries(buildInstructions(slot))) {
+        await client.putInstruction(existing.sessionID, key, value);
+      }
+      if (!existing.animal || existing.title !== title || existing.board !== slot.board) {
         if (typeof client.updateSession === "function") await client.updateSession(existing.sessionID, { title });
-        writeWorkplaceState(stateDir, { ...existing, animal, title, updatedAt: now });
+        writeWorkplaceState(stateDir, { ...existing, animal, title, board: slot.board, updatedAt: now });
       }
       return { action: "keep", slot: slot.id, sessionID: existing.sessionID, status: existing.status, animal, title };
     }
@@ -158,6 +162,7 @@ export async function hireSlot({ slot, resolved, workspace, root, client, config
     slot: slot.id,
     position: slot.position,
     department: slot.department,
+    board: slot.board,
     specialization: slot.specialization,
     animal,
     title,

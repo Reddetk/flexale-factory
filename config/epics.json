@@ -1,0 +1,4 @@
+{
+  "$comment": "Эпик-матрица: эпик → user stories (As/I want/So that + Given-When-Then AC) → role (позиция) + area (слот специалиста) + sprint (S-NN или null) + tickets (T-NNNN). Валидация: `npm run check` / `node src/cli.mjs epics:check`. Sprint Planning выбирает сюда stories с sprint=null и распределяет по спринтам.",
+  "epics": []
+}

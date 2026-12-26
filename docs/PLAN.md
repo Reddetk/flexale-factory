@@ -2,6 +2,16 @@
 
 Дата: 2026-12-26. Проект: `flexale-factory` (отдельно от `Diplom`).
 
+## 0. Исправление модели досок (2026-12-26)
+
+Раньше все роли шли одним канбан-потоком — это ошибка. Теперь:
+- **Kanban** — только `product-manager`, `business-analyst`, `system-analyst`, `devops`, `discovery-researcher`; непрерывный поток, визуализирует занятость обеспечивающих сил (`config/boards.json`).
+- **Sprint conveyor** — все производственные: дизайн (`ux`, `brand`, `ui`), `qa`, `frontend-dev`, `backend-dev`, assurance (`dod-agent`, `verifier`, `vision-verifier`). Тикеты спринт-ролей обязаны иметь `sprint: S-NN`, идут через фазы `Sprint Planning → Sprint Teach → Execution → Sprint Review → Retrospective → Closed`.
+- Проверка соответствия ролей и досок — `boards:check` (входит в `check`).
+- `discovery-researcher` добавлен: Kanban, `browse` (аккаунт пользователя в Chrome) + `open-notebook`, источники Science/Forbes/Nature/MIT TR/HBR. Готовые шаблоны для сверки/замены: `vercel-labs/lead-agent`, `aws-samples/sample-agentcore-deep-research`, Google Gemini Deep Research (hosted).
+- Эпик-матрица: `config/epics.json` + `epics:check` (эпик → user story с GWT AC → role/area/sprint/tickets). Пустая — заполняется из существующих эпиков/стори; Sprint Planning берёт `sprint: null`.
+- Документация: `deploy/docmost/` (Docmost, AGPL-3.0) — локальный аналог Confluence, поднимается `docker compose up -d` после заполнения `.env`.
+
 ## 1. Что уже сделано
 
 - P0: репозиторий `Reddetk/flexale-factory`; фасад моделей `config/models.json` + резолвер по живому каталогу; штат `config/workplaces.json` (13 позиций, 31 слот, конвейер дизайна); валидация рабочих мест; 9 unit-тестов.

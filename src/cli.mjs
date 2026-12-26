@@ -6,6 +6,8 @@ import { loadJson, checkModelsConfig, loadLiveCatalog, resolveAlias, parseAlias 
 import { loadJsonFile, validateWorkplaces, loadKnownMcp } from "./workplaces.mjs";
 import { installAgentFiles, hireSlot, teachCheck } from "./hire.mjs";
 import { OpenCodeClient, loadGlobalDenyRules } from "./opencode.mjs";
+import { validateBoards } from "./boards.mjs";
+import { validateEpics } from "./epics.mjs";
 import { Dispatcher, phaseForState, parseFrontMatter } from "./dispatch.mjs";
 import { ingestInbox, tickOnce, startServer } from "./runner.mjs";
 
@@ -189,6 +191,31 @@ function cmdWorkplacesCheck(flags) {
       `${Object.entries(byDept).map(([d, n]) => `${d}=${n}`).join(", ")}`,
   );
   if (knownMcp) console.log(`[ok] известные MCP: ${knownMcp.join(", ")}`);
+  for (const e of res.errors) console.log(`[FAIL] ${e}`);
+  return res.ok ? 0 : 1;
+}
+
+function cmdBoardsCheck(flags) {
+  const boards = loadJsonFile(resolve(flags.boards || join(ROOT, "config", "boards.json")));
+  const workplaces = loadJsonFile(workplacesConfigPath(flags));
+  const res = validateBoards(boards, workplaces);
+  if (res.ok) {
+    for (const [name, b] of Object.entries(boards.boards || {})) {
+      const roles = (res.byBoard[name] || []).length;
+      console.log(`[ok] board ${name}: ${roles} позиц. (${(b.positions || []).join(", ")}); states: ${(b.states || []).join(" → ")}`);
+    }
+  }
+  for (const e of res.errors) console.log(`[FAIL] ${e}`);
+  return res.ok ? 0 : 1;
+}
+
+function cmdEpicsCheck(flags) {
+  const epics = loadJsonFile(resolve(flags.epics || join(ROOT, "config", "epics.json")));
+  const workplaces = loadJsonFile(workplacesConfigPath(flags));
+  const res = validateEpics(epics, workplaces);
+  console.log(
+    `[${res.ok ? "ok" : "FAIL"}] эпик-матрица: ${res.stats.epics} эпиков, ${res.stats.stories} user stories, ${res.stats.planned} распределено в спринты`,
+  );
   for (const e of res.errors) console.log(`[FAIL] ${e}`);
   return res.ok ? 0 : 1;
 }
@@ -397,6 +424,8 @@ else if (cmd === "models:list") code = cmdModelsList(flags);
 else if (cmd === "models:assign") code = cmdModelsAssign(positional, flags);
 else if (cmd === "workplaces:link") code = cmdWorkplacesLink(positional, flags);
 else if (cmd === "workplaces:check") code = cmdWorkplacesCheck(flags);
+else if (cmd === "boards:check") code = cmdBoardsCheck(flags);
+else if (cmd === "epics:check") code = cmdEpicsCheck(flags);
 else if (cmd === "workplaces:list") code = cmdWorkplacesList(flags);
 else if (cmd === "agents:install") code = await cmdAgentsInstall(flags);
 else if (cmd === "hire") code = await cmdHire(flags);
@@ -407,9 +436,11 @@ else if (cmd === "serve") code = await cmdServe(flags);
 else if (cmd === "check") {
   code = cmdModelsCheck(flags);
   const w = cmdWorkplacesCheck(flags);
-  code = code || w;
+  const b = cmdBoardsCheck(flags);
+  const e = cmdEpicsCheck(flags);
+  code = code || w || b || e;
 } else {
-  console.error("Команды: check | models:check | models:list | models:assign | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
+  console.error("Команды: check | models:check | models:list | models:assign | boards:check | epics:check | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
   code = 2;
 }
 if (code !== null && code !== undefined) process.exit(code);

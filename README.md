@@ -5,7 +5,12 @@
 ## Что уже есть
 
 - `config/models.json` — **фасад моделей**: алиасы. Имена алиасов задаёт пользователь: можно использовать `llm:<tier>:<caps>` (`tier ∈ free|low|mid|high`, `caps` из `text, cv, pdf, audio, video, tools`), а можно завести своё имя с `capability` и цепочкой/назначением. `assignments` — ручное назначение конкретной LLM на алиас (перекрывает цепочку). Должности ссылаются только на имя алиаса, сырой `provider/model` в `workplaces.json` не пишется. Резолвер сверяет с живым каталогом `opencode api get /api/model`.
-- `config/workplaces.json` — **штатное расписание и рабочие места**: отделы, позиции, специализации, фрейм, алиас модели, MCP, shell, скилы, обязательный Teach. `tools_denied: true` — слепой проверяющий без MCP/shell. `conveyors` — порядок дизайн-конвейера.
+- `config/boards.json` — **две доски**:
+  - **Kanban** — только обеспечивающие роли: `discovery-researcher`, `product-manager`, `business-analyst`, `system-analyst`, `devops`; непрерывный поток, визуализирует занятость производственных сил; состояния `To Do → In Progress → In Review → Done`.
+  - **Sprint conveyor** — производственные роли: дизайн (`ux`, `brand`, `ui`), `qa`, `frontend-dev`, `backend-dev`, assurance (`dod-agent`, `verifier`, `vision-verifier`); состояния `To Do → In Progress → In Review → To Test → Done`; фазы спринта `Sprint Planning → Sprint Teach → Execution → Sprint Review → Retrospective → Closed`. Тикет спринт-роли без `sprint: S-NN` диспетчер не берёт.
+- `config/epics.json` — **эпик-матрица**: эпик → user stories (As/I want/So that + Given-When-Then AC) → `role` + `area` (слот) + `sprint` + `tickets`; проверка `epics:check`. Sprint Planning выбирает stories с `sprint: null` и распределяет по спринтам.
+- `deploy/docmost/` — локальный аналог Confluence: **Docmost** (AGPL-3.0, 22.7k★, активен; compose + .env.example + README). Wiki.js (AGPL-3.0) / BookStack (MIT) — альтернативы.
+- `config/workplaces.json` — **штатное расписание и рабочие места**: отделы, позиции, специализации, `board`, фрейм, алиас модели, MCP, shell, скилы, обязательный Teach. `tools_denied: true` — слепой проверяющий без MCP/shell. `conveyors` — порядок дизайн-конвейера. `discovery-researcher` настроен на Science/Forbes/Nature/MIT TR/HBR через `browse` (профиль пользователя) и `open-notebook`.
 - `src/models.mjs` — парсер алиасов и резолвер.
 - `src/workplaces.mjs` — разворот позиции в слоты (`<позиция>-<специализация>`) и валидация: нельзя оставить слот без MCP/shell (кроме `tools_denied`), пустого skills, без Teach или с MCP, которого нет в OpenCode.
 - `src/cli.mjs` — команды проверки и найма.
@@ -20,6 +25,8 @@ npm run check             # фасад по живому каталогу + шт
 npm run check:models      # только модели
 npm run check:workplaces  # только рабочие места
 node src/cli.mjs workplaces:list
+node src/cli.mjs boards:check
+node src/cli.mjs epics:check
 node src/cli.mjs models:list
 node src/cli.mjs models:assign ba-llm opencode-go/deepseek-v4.1-flash --capability llm:mid:text+tools
 node src/cli.mjs models:assign llm:mid:text+tools opencode-go/deepseek-v4.1-flash-fast

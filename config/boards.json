@@ -1,0 +1,28 @@
+{
+  "$comment": "Две доски фабрики. Kanban — только обеспечивающие роли (непрерывный поток, визуализация занятости производственных сил). Sprint — производственный конвейер по спринтам. Позиции и их board задаются в workplaces.json; здесь — состав ролей, состояния и фазы спринта.",
+  "boards": {
+    "kanban": {
+      "title": "Kanban",
+      "purpose": "Визуализирует, чем заняты обеспечивающие роли: PM, BA, SA, DevOps, Discovery Researcher. Непрерывный поток без спринтов.",
+      "states": ["To Do", "In Progress", "In Review", "Done"],
+      "positions": ["discovery-researcher", "product-manager", "business-analyst", "system-analyst", "devops"]
+    },
+    "sprint": {
+      "title": "Sprint conveyor",
+      "purpose": "Производственный конвейер по спринтам: дизайн, QA, frontend, backend, assurance. Работа идёт спринтами из эпик-матрицы.",
+      "states": ["To Do", "In Progress", "In Review", "To Test", "Done"],
+      "phases": ["Sprint Planning", "Sprint Teach", "Execution", "Sprint Review", "Retrospective", "Closed"],
+      "positions": [
+        "ux-designer",
+        "brand-designer",
+        "ui-designer",
+        "dod-agent",
+        "verifier",
+        "vision-verifier",
+        "qa",
+        "frontend-dev",
+        "backend-dev"
+      ]
+    }
+  }
+}

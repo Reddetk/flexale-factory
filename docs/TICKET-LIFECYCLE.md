@@ -2,10 +2,16 @@
 
 Ниже — что **реально делает код** `flexale-factory`, а не целевая схема. Живой конвейер сейчас
 работает с workspace `../Diplom` (`team/tickets/T-NNNN.md` с `dispatch: auto`, mapping
-`state/plane-tickets.json`) и двумя проектами Plane `SPRINT`/`KANBAN`; `plane:status` и
-`/hooks/plane` подключены. Тикеты создаются локальным `.md` → `plane:bootstrap --apply` создаёт
-issue в Plane и mapping. Тикет, созданный только в UI Plane, диспетчер не видит: `tickOnce`
-сканирует `team/tickets/T-*.md` и затем обновляет состояние через Plane API.
+`state/plane-tickets.json`) и **legacy-схемой фабрики из двух отдельных проектов Plane**:
+`SPRINT` (`Factory Sprint`) и `KANBAN` (`Factory Kanban`) — они заданы в `config/plane.json`.
+Это не борды целевого проекта. В новой схеме `project:init` один проект (например `IDEA`)
+содержит две сохранённые Board-вью `Kanban`/`Scrum`, отфильтрованные по меткам
+`board:kanban`/`board:scrum` внутри одного проекта. Эти две схемы пока не сведены: тикеты,
+созданные `plane:bootstrap`, попадают только в legacy-проекты `SPRINT`/`KANBAN`.
+
+Тикеты создаются локальным `.md` → `plane:bootstrap --apply` создаёт issue в Plane и mapping.
+Тикет, созданный только в UI Plane, диспетчер не видит: `tickOnce` сканирует
+`team/tickets/T-*.md` и затем обновляет состояние через Plane API.
 
 Новый проект `IDEA`, созданный `project:init`, пока не привязан к конвейеру: в
 `state/plane-tickets.json` нет его тикетов, `config/plane.json` всё ещё указывает на
@@ -70,7 +76,7 @@ PBR-слоя выполняются вручную/через `refinement:check`
 
 | Шаг | Где | Что реально происходит |
 |---|---|---|
-| 1. Создание | локально | `team/tickets/T-1001.md` → `plane:bootstrap --apply` создаёт issue в проекте `KANBAN` и mapping в `state/plane-tickets.json` |
+| 1. Создание | локально | `team/tickets/T-1001.md` → `plane:bootstrap --apply` в текущей legacy-схеме создаёт issue в проекте `KANBAN` (`Factory Kanban`) и mapping в `state/plane-tickets.json`. Для нового проекта `IDEA` это не работает: `bootstrap` знает только `SPRINT`/`KANBAN` из `config/plane.json`. В целевой схеме issue должен создаваться в проекте `IDEA` с меткой `board:kanban` и попадать в Kanban-вью этого проекта — импорт/маппинг для `IDEA` не реализованы |
 | 2. `To Do → In Progress` | Plane UI/API | человек двигает карточку; webhook `/hooks/plane` (или 2-секундный тик) читает Plane state `In Progress`; `boards.kanban.stateToPhase` даёт фазу `build` |
 | 3. `phasePlan` | dispatcher + BA | нужен слот `business-analyst-bpmn-processes` в статусе `active` (сейчас в live он `initialized` — фаза упадёт). Воркер пишет `team/plans/P-NNNN.md` и `plan_ref`; гейт `dor` (≤2 попыток); слепой `verifier-plan-critic` → JSON `pass`; гейт `plan`; слепой `verifier-decompose-critic`; гейт `decompose` |
 | 4. `phaseExecute` | dispatcher + BA | по шагам из таблицы `## 2. Plan`: воркер заполняет `### Шаг n` (S/T/A/R) и запускает команду проверки; после каждого шага слепой `verifier-step-critic`; затем гейт `steps` |
@@ -96,7 +102,7 @@ Backlog должна быть выбрана в спринт (`backlog:plan --sp
 
 | Шаг | Plane state | Что реально происходит |
 |---|---|---|
-| 1. Создание/вход | `To Do` | локальный `T-1002.md` → `plane:bootstrap --apply` создаёт issue в проекте `SPRINT`; mapping сохраняется |
+| 1. Создание/вход | `To Do` | локальный `T-1002.md` → `plane:bootstrap --apply` в текущей legacy-схеме создаёт issue в проекте `SPRINT` (`Factory Sprint`); mapping сохраняется. Для `IDEA` нужно было бы создать issue в этом же проекте с меткой `board:scrum` — это пока не реализовано |
 | 2. Запуск | `In Dev` | человек/companion переводит карточку в Plane `In Dev`; webhook/тик читает состояние; `boards.sprint.stateToPhase.In Dev = build` |
 | 3. План и декомпозиция | `In Dev` | воркер слота (`backend-dev-auth` должен быть `active`; в live `lynx-backend-dev` active) пишет план и проходит `phasePlan`: `dor` → слепой `verifier-plan-critic` → `plan` → слепой `verifier-decompose-critic` → `decompose` (по 2 попытки) |
 | 4. Шаги | `In Dev` | `phaseExecute`: шаги из плана, заполнение STAR, команда проверки, слепой `verifier-step-critic` на каждый шаг, затем `gate steps` |
@@ -125,7 +131,8 @@ issue в состоянии `Done`. Это единичный live-smoke; пос
 
 1. Нет привязки тикетов нового проекта к Plane-проекту `IDEA` (mapping и `PlaneBoard` смотрят
    на старые `SPRINT`/`KANBAN`), нет импорта `T-*` в `IDEA` и меток `board:kanban`/`board:scrum`
-   на issues (без них карточка не попадёт в сохранённую Board-вью).
+   на issues (без них карточка не попадёт в сохранённую Board-вью). В целевом проекте нет и не
+   должно быть отдельных проектов `KANBAN`/`SPRINT`: обе доски — Views внутри одного `IDEA`.
 2. 10 аккаунтов/сессий `project:init` — `initialized`, не `active`: до Teach/активации
    `requireActiveSlot` не даст запустить ни одну фазу; в live active только старые слоты
    (`backend-dev-auth`, `backend-dev-ai`, `qa-manual-explorer-1`, три verifier).

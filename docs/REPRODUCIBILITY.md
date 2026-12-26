@@ -31,6 +31,8 @@
 `make check`, `make test`, `make workspace-init`, `make workspace-check`, `make hire-dry`
 завершаются с кодом 0. Команда `make doctor` не падает на обязательных проверках. Live-сценарии (R5–R8) требуют окружения, перечисленного в таблице.
 
+Проверено на чистом `git clone` в temp-каталог 2026-12-26: `make check` (0), `make test` (0, 27/27), `make workspace-init` (0), `make workspace-check` (0), `make hire-dry` (0, 32 слота), `make doctor` (preflight ok offline).
+
 ## Замечания
 
 - `config/catalog.snapshot.json` — снимок только 9 моделей, на которые ссылаются алиасы; обновляется `make catalog-snapshot` (нужен живой OpenCode). Живые цены/доступность проверяет `make check-live`.

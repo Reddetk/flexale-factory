@@ -1,0 +1,28 @@
+# Инициализация проекта с нуля (`project:init`)
+
+## Что делает
+
+Команда: `make project-init-apply NAME=Idea KEY=IDEA` (dry-run — `make project-init NAME=Idea KEY=IDEA`).
+Нужны `.env` (`PLANE_API_KEY`, `PLANE_ADMIN_EMAIL` или `DOCMOST_EMAIL`, `DOCMOST_BASE_URL`, `DOCMOST_EMAIL`, `DOCMOST_PASSWORD`) и запущенные Plane (:8088) и Docmost (:3000). Повторный запуск идемпотентен; состояние — `state/projects/<KEY>.json` (gitignored, там же пароли аккаунтов).
+
+1. **Plane — один проект** `<KEY>` с названием `<NAME>`, набором состояний `To Do, In Progress, In Dev, In Review, In QA, Blocked, Done`, метками `board:kanban` и `board:scrum`.
+2. **Две борды (Saved Board Views) в этом же проекте:** `Kanban` (фильтр по метке `board:kanban`) и `Scrum` (фильтр по метке `board:scrum`); layout `board`, группировка по `state`, пустые группы скрыты.
+3. **Начальная команда:** 10 отдельных аккаунтов Plane (`config/initial-team.json`) — Product Owner, Scrum Master/DoD, BA, SA, UX, UI, Backend, Frontend, QA, DevOps. У каждого свой логин `<key>-<роль>` и пароль; в описании аккаунта (`WorkspaceMember.company_role`) — `OpenCode session: http://127.0.0.1:28894/session/<id>`; имя = animal-title сессии. Пароль в Plane/UI не светится, ссылка на сессию — в профиле участника.
+4. **Docmost:** space `<NAME>` (slug из ключа) и home page `# <NAME> — Project Home` со ссылкой на Plane-проект, списком бордов и команды.
+
+## Почему одна проект = две борды
+
+- **Scrum Guide 2020** (https://scrumguides.org/scrum-guide.html): Scrum Team — «typically 10 or fewer people», кросс-функциональная, без подкоманд; роли — Product Owner, Scrum Master, Developers. Поэтому лимит 10 зашит в `initial-team.json` и проверяется при инициализации.
+- **Plane** (self-hosted OSS/CE в этой установке): у проекта один default workflow (набор состояний). Настраиваемые Workflows & Approvals — платная Business/Enterprise-возможность (https://docs.plane.so/workflows-and-approvals/workflows), поэтому в CE разные правила переходов на уровне Plane недоступны. Множественные представления одного проекта — это **Views** (сохранённые фильтры + layout), см. https://docs.plane.so/core-concepts/views.
+- **Как у нас:** Kanban и Scrum — два Board View одного проекта, разделённые метками `board:kanban`/`board:scrum`. Разные «форкфлоу» (допустимые переходы, маппинг состояний в фазы) заданы в `config/boards.json` и применяются диспетчером/companion при движении тикета; состояния — общий union. В вебе Plane пользователь может вручную перетащить карточку в любое состояние проекта — это ограничение CE; процесс фабрики всё равно проверяет переходы.
+- **Аналогия:** в Jira один проект тоже может иметь несколько досок (Scrum + Kanban) с разными фильтрами; воркфлоу там привязан к типу задачи, а не к доске (Atlassian docs/community). Наш вариант — тот же принцип «одна проектная ёмкость, разные представления»; при переходе на Plane Business можно разнести правила по work item type/кастомным workflow.
+
+## Проверка (live, 2026-12-27)
+
+Создан тестовый проект `IDEA` / `Idea`: Plane API — проект, 7 состояний, метки, 10 участников; Django shell — 2 `IssueView` (`Kanban`, `Scrum`) с фильтрами по меткам; Docmost API — space `idea` и страница `Idea — Project Home`; ссылки на сессии в `company_role` 10 участников. Повторный запуск не создал дублей.
+
+## Ограничения
+
+- В Plane CE нет публичного API для Views — создаются через `docker exec plane-app-api-1 python manage.py shell` (как и аккаунты).
+- Нужен админ Plane (`PLANE_ADMIN_EMAIL`) и Docker-доступ к контейнеру `plane-app-api-1`.
+- Старые проекты фабрики `SPRINT`/`KANBAN` (тикеты самой фабрики) этой командой не трогаются — они из прежней настройки; инициализация целевого проекта всегда создаёт один проект.

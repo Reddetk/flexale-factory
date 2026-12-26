@@ -1,0 +1,19 @@
+{
+  "$comment": "Начальная команда проекта по Scrum Guide 2020 (Scrum Team: typically 10 or fewer, cross-functional, self-managing; PO + SM + Developers; no sub-teams). У каждого члена — отдельный аккаунт в Plane, который отражает OpenCode-сессию: в описании аккаунта (workspace member company_role) ссылка на сессию. 10 человек = предел гайдлайна.",
+  "guidelines": [
+    { "source": "Scrum Guide 2020", "url": "https://scrumguides.org/scrum-guide.html", "rule": "Scrum Team is typically 10 or fewer people, cross-functional, with one Product Owner, one Scrum Master, Developers; no sub-teams" },
+    { "source": "Atlassian — Scrum team roles", "url": "https://www.atlassian.com/agile/scrum", "rule": "cross-functional team: PO, SM, developers" }
+  ],
+  "members": [
+    { "slot": "product-manager-product-owner", "role": "Product Owner", "username": "product-owner", "board": "kanban" },
+    { "slot": "dod-agent-dod-criteria", "role": "Scrum Master / DoD", "username": "scrum-master", "board": "sprint" },
+    { "slot": "business-analyst-bpmn-processes", "role": "Business Analyst", "username": "ba", "board": "kanban" },
+    { "slot": "system-analyst-api-contracts", "role": "System Analyst", "username": "sa", "board": "kanban" },
+    { "slot": "ux-designer-ux-flows", "role": "UX Designer", "username": "ux", "board": "sprint" },
+    { "slot": "ui-designer-ui-kit", "role": "UI Designer", "username": "ui", "board": "sprint" },
+    { "slot": "backend-dev-auth", "role": "Backend Developer", "username": "backend", "board": "sprint" },
+    { "slot": "frontend-dev-cloudscape-shell", "role": "Frontend Developer", "username": "frontend", "board": "sprint" },
+    { "slot": "qa-manual-explorer-1", "role": "QA Engineer", "username": "qa", "board": "sprint" },
+    { "slot": "devops-platform-infra", "role": "DevOps Engineer", "username": "devops", "board": "kanban" }
+  ]
+}

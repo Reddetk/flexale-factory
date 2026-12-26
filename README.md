@@ -16,6 +16,7 @@
 - `config/sprint-types.json`, `config/sprints.json`, `config/ceremonies.json`, `config/refinement.json`, `config/change-requests.json` + `src/sprints.mjs`, `src/ceremonies.mjs`, `src/refinement.mjs`, `src/change-requests.mjs` — типы спринтов **feature** (user stories + change requests), **maintenance** (management supply: баги, поиск багов, техдолг) и **hybrid** (гибрид); **PBR = Product Backlog Refinement — церемония**, не тип спринта; рефинмент в Kanban для discovery/BA/SA/PM (`New → Refining → Review → Ready`, `Blocked`); проверки `sprints:check`, `ceremonies:check`, `refinement:check`, `change-requests:check`; описание — `docs/SPRINTS.md`, источники — `docs/research/ceremonies-refinement.md`, `docs/research/change-requests.md`.
 - `config/plane.json`, `src/plane.mjs`, `src/plane-board.mjs`, `src/plane-bootstrap.mjs` — **Plane (self-hosted, :8088) как доска/источник истины тикетов**: проекты `SPRINT` (Factory Sprint) и `KANBAN` (Factory Kanban), состояния `To Do→In Dev→In Review→In QA→Blocked→Done` и `To Do→In Progress→In Review→Done`, метка `factory-auto`; `plane:bootstrap --apply` идемпотентно создаёт проекты/состояния и импортирует `team/tickets/T-*.md` (215 шт.) в Plane, маппинг `T-NNNN→issue` в `state/plane-tickets.json`; `plane:status` проверяет. Webhook Plane (`/hooks/plane`, HMAC) будит `serve`; диспетчер читает state из Plane API и переводит issue в следующий state только после `pass` companion (воркер к Plane-API доступа не имеет). Установка и воспроизводимость — `deploy/plane/README.md`.
 - `deploy/docmost/` — локальный аналог Confluence: **Docmost** (AGPL-3.0, 22.7k★, активен; compose + .env.example + README). Wiki.js (AGPL-3.0) / BookStack (MIT) — альтернативы.
+- `src/project-init.mjs` + `config/initial-team.json` — **инициализация проекта с нуля** (`project:init`): один проект в Plane (единый набор состояний, метки `board:kanban`/`board:scrum`, две сохранённые Board-вью — Kanban и Scrum), отдельные аккаунты команды (каждый = OpenCode-сессия, в описании `company_role` ссылка на сессию), space + home page в Docmost. Состав команды — по Scrum Guide 2020 (≤10 человек: PO, SM, разработчики). Как это устроено и почему одна проект/две борды — `docs/PROJECT-INIT.md`.
 - `config/workplaces.json` — **штатное расписание и рабочие места**: отделы, позиции, специализации, `board`, фрейм, алиас модели, MCP, shell, скилы, обязательный Teach. `tools_denied: true` — слепой проверяющий без MCP/shell. `conveyors` — порядок дизайн-конвейера. `discovery-researcher` настроен на Science/Forbes/Nature/MIT TR/HBR через `browse` (профиль пользователя) и `open-notebook`.
 - `src/models.mjs` — парсер алиасов и резолвер.
 - `src/workplaces.mjs` — разворот позиции в слоты (`<позиция>-<специализация>`) и валидация: нельзя оставить слот без MCP/shell (кроме `tools_denied`), пустого skills, без Teach или с MCP, которого нет в OpenCode.
@@ -39,6 +40,8 @@ make serve                # диспетчер + вебхуки (:4310, Plane we
 make plane-status         # проверить проекты/состояния/issues в Plane
 make plane-bootstrap      # dry-run синка структуры/тикетов в Plane
 make plane-bootstrap-apply # применить в Plane (проекты, состояния, импорт тикетов)
+make project-init NAME=Idea KEY=IDEA         # dry-run инициализации проекта (Plane + Docmost)
+make project-init-apply NAME=Idea KEY=IDEA   # создать Plane-проект, 2 борды, команду и Docmost space
 make dispatch T=T-0230 PHASE=build   # одна фаза вручную
 make catalog-snapshot     # обновить config/catalog.snapshot.json
 ```
@@ -62,6 +65,7 @@ node src/cli.mjs hire --apply --only business-analyst
 node src/cli.mjs teach:check --apply
 node src/cli.mjs ingest                               # перенести тикеты из inbox/ в team/tickets
 node src/cli.mjs dispatch --ticket T-0230 --phase plan|execute|accept|close
+node src/cli.mjs project:init --name Idea --key IDEA --apply
 node src/cli.mjs serve                                # HTTP :4310 + inbox + тик каждые 2 с
 npm test                  # unit-тесты
 ```

@@ -107,7 +107,7 @@ export function writeWorkplaceState(stateDir, state) {
   return f;
 }
 
-export async function hireSlot({ slot, resolved, workspace, root, client, config, knownMcp, globalDenyRules, apply }) {
+export async function hireSlot({ slot, resolved, workspace, root, client, config, knownMcp, globalDenyRules, apply, teach = true }) {
   const stateDir = resolve(root, config.stateDir || "state");
   const agent = slot.toolsDenied ? config.agents.verifier : config.agents.worker;
   const existing = readWorkplaceState(stateDir, slot.id);
@@ -154,7 +154,7 @@ export async function hireSlot({ slot, resolved, workspace, root, client, config
   for (const [key, value] of Object.entries(buildInstructions(slot))) {
     await client.putInstruction(session.id, key, value);
   }
-  const needsTeach = !slot.toolsDenied;
+  const needsTeach = !slot.toolsDenied && teach !== false;
   const prompt = needsTeach ? teachPrompt(slot, resolved, workspace) : null;
   if (prompt) await client.prompt(session.id, prompt);
 
@@ -172,7 +172,7 @@ export async function hireSlot({ slot, resolved, workspace, root, client, config
     modelID: resolved.id,
     sessionID: session.id,
     agent,
-    status: needsTeach ? "teach" : "active",
+    status: needsTeach ? "teach" : slot.toolsDenied ? "active" : "initialized",
     permissions,
     createdAt: now,
     updatedAt: now,

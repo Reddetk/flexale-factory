@@ -7,7 +7,7 @@ PORT ?= 4310
 HOST ?= 0.0.0.0
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor check check-offline check-live test workspace-init workspace-check hire-dry hire catalog-snapshot serve dispatch ingest clean plane-status plane-bootstrap plane-bootstrap-apply
+.PHONY: help doctor check check-offline check-live test workspace-init workspace-check hire-dry hire catalog-snapshot serve dispatch ingest clean plane-status plane-bootstrap plane-bootstrap-apply project-init project-init-apply
 
 help:
 	@echo "Flexale factory targets:"
@@ -21,6 +21,8 @@ help:
 	@echo "  make hire             живой найм (нужен сервер OpenCode)"
 	@echo "  make serve            диспетчер + вебхуки на :$(PORT)"
 	@echo "  make dispatch T=T-0230 PHASE=build"
+	@echo "  make project-init NAME=Idea KEY=IDEA         dry-run инициализации проекта"
+	@echo "  make project-init-apply NAME=Idea KEY=IDEA   создать Plane/Docmost проекты, команду и 2 борды"
 	@echo "  make catalog-snapshot обновить $(SNAPSHOT) из живого OpenCode"
 	@echo "  make clean            удалить $(WORKSPACE)"
 	@echo "  node src/cli.mjs backlog:check | backlog:list | backlog:plan --sprint S-NN [--apply]"
@@ -84,6 +86,12 @@ plane-bootstrap:
 
 plane-bootstrap-apply:
 	$(NODE) src/cli.mjs plane:bootstrap --apply
+
+project-init:
+	$(NODE) src/cli.mjs project:init --name "$(NAME)" --key "$(KEY)"
+
+project-init-apply:
+	$(NODE) src/cli.mjs project:init --name "$(NAME)" --key "$(KEY)" --apply
 
 dispatch:
 	$(NODE) src/cli.mjs dispatch --ticket "$(T)" --phase "$(PHASE)" --workspace "$(WORKSPACE)"

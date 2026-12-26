@@ -16,6 +16,7 @@ import { validateCeremonies } from "./ceremonies.mjs";
 import { validateRefinement, refinementBoard } from "./refinement.mjs";
 import { createPlaneForFactory, ensureProject, ensureStates, ensureLabel, importTickets, DESIRED_STATES } from "./plane-bootstrap.mjs";
 import { PlaneBoard } from "./plane-board.mjs";
+import { initProject } from "./project-init.mjs";
 import { initWorkspace, checkWorkspace } from "./workspace.mjs";
 import { Dispatcher, phaseForState, parseFrontMatter } from "./dispatch.mjs";
 import { ingestInbox, tickOnce, startServer } from "./runner.mjs";
@@ -679,6 +680,31 @@ function loadPlaneContext(flags) {
   return { factory, planeCfg, client, cfg, workspace, workplaces, boards };
 }
 
+async function cmdProjectInit(flags) {
+  if (!flags.name || !flags.key) {
+    console.log("[FAIL] нужны --name <Имя проекта> и --key <KEY> (например, --name Idea --key IDEA)");
+    return 1;
+  }
+  const factory = loadJsonFile(resolve(flags.factory || join(ROOT, "config", "factory.json")));
+  const workspace = resolve(flags.workspace || process.env.FACTORY_WORKSPACE || factory.workspace);
+  try {
+    const r = await initProject({
+      root: ROOT,
+      workspace,
+      name: String(flags.name),
+      key: String(flags.key),
+      apply: flags.apply === true,
+      log: (m) => console.log(m),
+    });
+    if (r.dry) console.log("[dry] запусти с --apply, чтобы создать проекты, команду и борды");
+    else console.log(`[ok] проект ${r.project.identifier} инициализирован; state/projects/${r.project.identifier}.json`);
+    return 0;
+  } catch (e) {
+    console.log(`[FAIL] project:init: ${e.message}`);
+    return 1;
+  }
+}
+
 async function cmdPlaneStatus(flags) {
   const { client, planeCfg } = loadPlaneContext(flags);
   const projects = await client.listProjects();
@@ -811,6 +837,7 @@ else if (cmd === "refinement:check") code = cmdRefinementCheck(flags);
 else if (cmd === "refinement:board") code = cmdRefinementBoard(flags);
 else if (cmd === "plane:status") code = await cmdPlaneStatus(flags);
 else if (cmd === "plane:bootstrap") code = await cmdPlaneBootstrap(flags);
+else if (cmd === "project:init") code = await cmdProjectInit(flags);
 else if (cmd === "workplaces:list") code = cmdWorkplacesList(flags);
 else if (cmd === "agents:install") code = await cmdAgentsInstall(flags);
 else if (cmd === "hire") code = await cmdHire(flags);
@@ -831,7 +858,7 @@ else if (cmd === "check") {
   const rf = cmdRefinementCheck(flags);
   code = code || w || b || e || c || bl || cr || sp || ce || rf;
 } else {
-  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | epics:check | backlog:check | backlog:list | backlog:plan | change-requests:check | sprints:check | ceremonies:check | refinement:check | refinement:board | plane:status | plane:bootstrap | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
+  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | epics:check | backlog:check | backlog:list | backlog:plan | change-requests:check | sprints:check | ceremonies:check | refinement:check | refinement:board | plane:status | plane:bootstrap | project:init | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
   code = 2;
 }
 if (code !== null && code !== undefined) process.exit(code);

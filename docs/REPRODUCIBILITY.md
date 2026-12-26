@@ -19,6 +19,8 @@
 | R9 | Plane-интеграция (live) | `make plane-bootstrap-apply`, `make plane-status`, `make serve` | запущенный Plane (:8088), `PLANE_API_KEY`/`PLANE_WEBHOOK_SECRET`/`PLANE_ADMIN_EMAIL` в `.env`, webhook в Plane; workspace с тикетами | один проект `FACTORY`, 7 состояний, метки `board:kanban`/`board:scrum`/`factory-auto`, 2 Board-вью (`Kanban`, `Scrum`), импорт 215 тикетов в `FACTORY` с mapping `{issueId, projectId, board, state}`, webhook issue → `serve` → фаза → companion-переход в Plane. Установка — `deploy/plane/README.md` |
 | R10 | Инициализация проекта с нуля (live) | `make project-init-apply NAME=Idea KEY=IDEA` (dry-run: `make project-init …`) | Plane запущен, `.env`: `PLANE_API_KEY`, `PLANE_ADMIN_EMAIL`, `PLANE_ADMIN_PASSWORD`; Docker-доступ к `plane-app-api-1`; OpenCode server | один Plane-проект, 7 состояний, метки `board:kanban`/`board:scrum`, 2 Board-вью (`Kanban`, `Scrum`), 10 отдельных аккаунтов (10 ≤ 10 по Scrum Guide) со ссылкой на OpenCode-сессию в `company_role`, Project Page `<NAME> — Project Home` в Plane; повторный запуск идемпотентен. Детали — `docs/PROJECT-INIT.md` |
 
+| R11 | Перезагрузка/клон | `make autostart` (один раз), затем `make status` / `make up` | Windows Startup + Docker Desktop + OpenCode service/CLI | после входа VBS запускает `scripts/start-factory.mjs`: Plane (Docker `restart=always`), OpenCode service, dispatcher `:4310`; `make status` показывает три сервиса. На новом клоне `.env`, `state/` и внешние сервисы восстанавливаются по README / R8–R10 |
+
 ## Что НЕ переносится через git (нужно на новой машине)
 
 - `state/` — нанятые сессии, run-журналы (gitignored). На новой машине создаётся заново: `make hire` + `teach:check --apply`.
@@ -33,7 +35,7 @@
 `make check`, `make test`, `make workspace-init`, `make workspace-check`, `make hire-dry`
 завершаются с кодом 0. Команда `make doctor` не падает на обязательных проверках. Live-сценарии (R5–R8) требуют окружения, перечисленного в таблице.
 
-Проверено на чистом `git clone` в temp-каталог 2026-12-26: `make check` (0), `make test` (0, 39/39), `make workspace-init` (0), `make workspace-check` (0), `make hire-dry` (0, 33 слота), `make doctor` (preflight ok offline).
+Проверено на чистом `git clone` в temp-каталог 2026-12-27: `make check` (0), `make test` (0, 51/51), `make workspace-init` (0), `make workspace-check` (0), `make hire-dry` (0, 35 слотов), `node scripts/start-factory.mjs --status` на живом окружении (0).
 
 ## Замечания
 

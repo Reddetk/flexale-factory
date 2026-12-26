@@ -7,7 +7,7 @@ PORT ?= 4310
 HOST ?= 0.0.0.0
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor check check-offline check-live test workspace-init workspace-check hire-dry hire catalog-snapshot serve dispatch ingest clean plane-status plane-bootstrap plane-bootstrap-apply project-init project-init-apply
+.PHONY: help doctor check check-offline check-live test workspace-init workspace-check hire-dry hire catalog-snapshot serve dispatch ingest clean plane-status plane-bootstrap plane-bootstrap-apply project-init project-init-apply up status autostart
 
 help:
 	@echo "Flexale factory targets:"
@@ -20,6 +20,9 @@ help:
 	@echo "  make check-live       live-проверка: каталог OpenCode + MCP"
 	@echo "  make hire             живой найм (нужен сервер OpenCode)"
 	@echo "  make serve            диспетчер + вебхуки на :$(PORT)"
+	@echo "  make up               поднять локальный контур (Docker/Plane -> OpenCode -> serve)"
+	@echo "  make status           проверить Plane, OpenCode и dispatcher"
+	@echo "  make autostart        установить автозапуск фабрики при входе в Windows"
 	@echo "  make dispatch T=T-0230 PHASE=build"
 	@echo "  make project-init NAME=Idea KEY=IDEA         dry-run инициализации проекта"
 	@echo "  make project-init-apply NAME=Idea KEY=IDEA   создать Plane-проект, команду, 2 борды и Project Page"
@@ -79,6 +82,15 @@ catalog-snapshot:
 
 serve:
 	$(NODE) src/cli.mjs serve --workspace "$(WORKSPACE)" --host $(HOST) --port $(PORT)
+
+up:
+	$(NODE) scripts/start-factory.mjs
+
+status:
+	$(NODE) scripts/start-factory.mjs --status
+
+autostart:
+	powershell -ExecutionPolicy Bypass -File scripts/install-autostart.ps1
 
 plane-status:
 	$(NODE) src/cli.mjs plane:status

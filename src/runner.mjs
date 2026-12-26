@@ -46,17 +46,19 @@ export async function tickOnce({ dispatcher, workspace, factory, ingest = true, 
     const fm = parseFrontMatter(text).fields;
     if (fm.dispatch !== "auto") continue;
     if (!fm.ticket) continue;
-    const phase = phaseForState(fm.state, factory.stateToPhase || {});
-    if (!phase) continue;
     const ticketId = fm.ticket;
+    let slot = null;
     try {
-      const slot = dispatcher.resolveWorkerSlot(fm);
-      if (slot?.board === "sprint" && !/^S-\d{2,3}$/.test(String(fm.sprint || ""))) {
-        log(`[tick] ${ticketId}: позиция ${slot.position} работает в спринт-конвейере — нужен sprint: S-NN`);
-        continue;
-      }
+      slot = dispatcher.resolveWorkerSlot(fm);
     } catch {
       /* ошибка выбора слота всплывёт в runPhase */
+    }
+    const boardMap = slot && dispatcher.boards?.boards?.[slot.board]?.stateToPhase;
+    const phase = phaseForState(fm.state, boardMap || factory.stateToPhase || {});
+    if (!phase) continue;
+    if (slot?.board === "sprint" && !/^S-\d{2,3}$/.test(String(fm.sprint || ""))) {
+      log(`[tick] ${ticketId}: позиция ${slot.position} работает в спринт-конвейере — нужен sprint: S-NN`);
+      continue;
     }
     if (busy.has(ticketId)) continue;
     const run = dispatcher.readRun(ticketId);

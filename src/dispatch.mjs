@@ -152,12 +152,14 @@ export class Dispatcher {
     gate = runGateCmd,
     sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
     log = () => {},
+    boards = null,
   }) {
     this.root = root;
     this.workspace = workspace;
     this.slots = slots;
     this.slotById = new Map(slots.map((s) => [s.id, s]));
     this.factory = factory;
+    this.boards = boards;
     this.client = client;
     this.gate = gate;
     this.sleep = sleep;
@@ -529,12 +531,19 @@ export class Dispatcher {
       // исполнитель не двигает тикет: state, изменённый воркером, откатывается
       this.restoreStateIfChanged(ticketId, initialState, run);
       // companion (проверяющий) дал pass на всех гейтах фазы -> только теперь тикет двигается дальше
-      const target = (this.factory.advance || {})[phase];
+      let board = null;
+      try {
+        board = this.resolveWorkerSlot(parseFrontMatter(readFileSync(join(this.workspace, ticketRel), "utf8")).fields).board;
+      } catch {
+        /* оставляем глобальный fallback */
+      }
+      const advanceMap = this.boards?.boards?.[board]?.advance || this.factory.advance || {};
+      const target = advanceMap[phase];
       if (target) {
         this.setTicketState(ticketId, target);
         run.transitions = run.transitions || [];
-        run.transitions.push({ from: initialState, to: target, by: "companion", phase, at: new Date().toISOString() });
-        this.log(`[companion] ${ticketId}: ${initialState} -> ${target} (критерии подтверждены)`);
+        run.transitions.push({ from: initialState, to: target, by: "companion", phase, board, at: new Date().toISOString() });
+        this.log(`[companion] ${ticketId}: ${initialState} -> ${target} (критерии подтверждены, board=${board || "?"})`);
       }
       run.phases = run.phases || {};
       run.phases[phase] = { status: "done", at: new Date().toISOString() };

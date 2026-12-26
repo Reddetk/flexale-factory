@@ -351,11 +351,13 @@ export function buildDispatcherContext(flags) {
   const v = validateWorkplaces(workplaces, { aliases: Object.keys(models.aliases || {}), knownMcp });
   if (!v.ok) throw new Error("штат невалиден: " + v.errors.join("; "));
   const client = new OpenCodeClient();
+  const boards = loadJsonFile(resolve(flags.boards || join(ROOT, "config", "boards.json")));
   const dispatcher = new Dispatcher({
     root: ROOT,
     workspace,
     slots: v.slots,
     factory,
+    boards,
     client,
     log: (m) => console.log(m),
   });

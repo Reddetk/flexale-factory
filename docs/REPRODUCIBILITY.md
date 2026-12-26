@@ -8,10 +8,10 @@
 | # | Сценарий | Команда | Что нужно | Что проверяется |
 |---|---|---|---|---|
 | R0 | Окружение (offline) | `make doctor` | Node ≥ 22, Python 3.11+, git, GNU Make | версии, remote, наличие/отсутствие OpenCode, Docker; жёсткие FAIL только по Node/Python/git |
-| R1 | Статические конфиги | `make check` | только Node | 6 алиасов моделей резолвятся по вшитому снимку `config/catalog.snapshot.json`; штат 14 позиций / 32 слота; доски Kanban 5 / Sprint 9; эпик-матрица валидна; OpenCode и `~/.config/opencode` НЕ нужны |
-| R2 | Unit-тесты | `make test` | только Node | 27 тестов: модели, рабочие места, доски, эпики, hire/Teach (fake client), диспетчер фаз, GitLab-события |
-| R3 | Bootstrap workspace | `make workspace-init && make workspace-check` | только Node | `./workspace` создаётся из `workspace-template`: протокол, DoR/DoD, шаблоны, 14 фреймов, гейты `tools/*.py`; проверяются все фреймы позиций |
-| R4 | План найма (offline) | `make hire-dry` | Node + snapshot | все 32 слота получают агента, алиас модели, animal-имя сессии, число правил/инструкций; ничего не создаётся |
+| R1 | Статические конфиги | `make check` | только Node | 6 алиасов моделей резолвятся по вшитому снимку `config/catalog.snapshot.json`; штат 15 позиций / 33 слота; доски Kanban 5 / Sprint 10; эпик-матрица валидна; DoR и DoD — 2 отдельные сущности (`criteria:check`); OpenCode и `~/.config/opencode` НЕ нужны |
+| R2 | Unit-тесты | `make test` | только Node | 29 тестов: модели, рабочие места, доски, критерии DoR/DoD, эпики, hire/Teach (fake client), диспетчер фаз, GitLab-события |
+| R3 | Bootstrap workspace | `make workspace-init && make workspace-check` | только Node | `./workspace` создаётся из `workspace-template`: протокол, отдельные `team/dor.md` и `team/dod.md`, шаблоны, 14 фреймов, гейты `tools/*.py`; проверяются все фреймы позиций |
+| R4 | План найма (offline) | `make hire-dry` | Node + snapshot | все 33 слота получают агента, алиас модели, animal-имя сессии, число правил/инструкций; ничего не создаётся |
 | R5 | Live-проверка моделей и MCP | `make check-live` | запущенный OpenCode + `~/.config/opencode/opencode.json` + workspace | живой каталог `/api/model`, MCP-серверы из конфига OpenCode, workspace, doctor --live |
 | R6 | Live-найм и Teach | `make hire` (`WORKSPACE=../Diplom`), `node src/cli.mjs teach:check --apply` | OpenCode server, открытые сессии | создаются постоянные сессии `<animal>-<position>`, инструкции, permissions; слот `active` только после `SKILL.md` |
 | R7 | Live-диспетчер | `make serve` / `make dispatch T=… PHASE=…` | OpenCode + workspace с `dispatch: auto`; для спринт-ролей `sprint: S-NN` | фазы `build → In Review`, GitLab webhook, `accept → Done`; companion-переходы |
@@ -31,7 +31,7 @@
 `make check`, `make test`, `make workspace-init`, `make workspace-check`, `make hire-dry`
 завершаются с кодом 0. Команда `make doctor` не падает на обязательных проверках. Live-сценарии (R5–R8) требуют окружения, перечисленного в таблице.
 
-Проверено на чистом `git clone` в temp-каталог 2026-12-26: `make check` (0), `make test` (0, 27/27), `make workspace-init` (0), `make workspace-check` (0), `make hire-dry` (0, 32 слота), `make doctor` (preflight ok offline).
+Проверено на чистом `git clone` в temp-каталог 2026-12-26: `make check` (0), `make test` (0, 29/29), `make workspace-init` (0), `make workspace-check` (0), `make hire-dry` (0, 33 слота), `make doctor` (preflight ok offline).
 
 ## Замечания
 

@@ -117,18 +117,25 @@ async function notifyPeerReviewers({ dispatcher, evt, log }) {
     if (!existsSync(tf)) return;
     const fm = parseFrontMatter(readFileSync(tf, "utf8")).fields;
     const slot = dispatcher.resolveWorkerSlot(fm);
+    const reviewCfg = dispatcher.factory.review || { mode: "advisory", maxReviewers: 1 };
+    if (reviewCfg.mode === "off") {
+      log(`[gitlab] ${evt.ticket}: ревью отключено (review.mode=off)`);
+      return;
+    }
+    const maxReviewers = Math.max(1, Number(reviewCfg.maxReviewers || 1));
     const colleagues = colleagueSlots(dispatcher.slots, slot.id);
     const sent = [];
     for (const col of colleagues) {
+      if (sent.length >= maxReviewers) break;
       try {
         const st = dispatcher.requireActiveSlot(col.id);
-        await dispatcher.client.prompt(st.sessionID, reviewPrompt(evt, col));
+        await dispatcher.client.prompt(st.sessionID, reviewPrompt(evt, col, reviewCfg.mode || "advisory"));
         sent.push(col.id);
       } catch (e) {
         log(`[gitlab] ${evt.ticket}: коллега ${col.id} не может ревьюить (${e.message})`);
       }
     }
-    log(`[gitlab] ${evt.ticket}: запрос ревью отправлен: ${sent.join(", ") || "нет активных коллег"}`);
+    log(`[gitlab] ${evt.ticket}: ${reviewCfg.mode || "advisory"}-ревью (≤${maxReviewers}): ${sent.join(", ") || "нет активных коллег"}`);
   } catch (e) {
     log(`[gitlab] ${evt.ticket}: ошибка рассылки ревью: ${e.message}`);
   }

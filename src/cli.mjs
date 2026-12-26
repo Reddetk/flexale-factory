@@ -8,6 +8,7 @@ import { installAgentFiles, hireSlot, teachCheck } from "./hire.mjs";
 import { OpenCodeClient, loadGlobalDenyRules } from "./opencode.mjs";
 import { validateBoards } from "./boards.mjs";
 import { validateEpics } from "./epics.mjs";
+import { validateCriteria } from "./criteria.mjs";
 import { initWorkspace, checkWorkspace } from "./workspace.mjs";
 import { Dispatcher, phaseForState, parseFrontMatter } from "./dispatch.mjs";
 import { ingestInbox, tickOnce, startServer } from "./runner.mjs";
@@ -279,6 +280,18 @@ function cmdBoardsCheck(flags) {
   return res.ok ? 0 : 1;
 }
 
+function cmdCriteriaCheck(flags) {
+  const dor = loadJsonFile(resolve(flags.dor || join(ROOT, "config", "criteria", "dor.json")));
+  const dod = loadJsonFile(resolve(flags.dod || join(ROOT, "config", "criteria", "dod.json")));
+  const workplaces = loadJsonFile(workplacesConfigPath(flags));
+  const res = validateCriteria(dor, dod, workplaces);
+  console.log(
+    `[${res.ok ? "ok" : "FAIL"}] критерии: DoR ${res.stats.dorItems} п. (owner=${res.stats.dorOwner}, gates=${res.stats.dorGates.join("/")}) и DoD ${res.stats.dodItems} п. (owner=${res.stats.dodOwner}, gates=${res.stats.dodGates.join("/")}) — 2 отдельные сущности`,
+  );
+  for (const e of res.errors) console.log(`[FAIL] ${e}`);
+  return res.ok ? 0 : 1;
+}
+
 function cmdEpicsCheck(flags) {
   const epics = loadJsonFile(resolve(flags.epics || join(ROOT, "config", "epics.json")));
   const workplaces = loadJsonFile(workplacesConfigPath(flags));
@@ -501,6 +514,7 @@ else if (cmd === "workplaces:link") code = cmdWorkplacesLink(positional, flags);
 else if (cmd === "workplaces:check") code = cmdWorkplacesCheck(flags);
 else if (cmd === "boards:check") code = cmdBoardsCheck(flags);
 else if (cmd === "epics:check") code = cmdEpicsCheck(flags);
+else if (cmd === "criteria:check") code = cmdCriteriaCheck(flags);
 else if (cmd === "workplaces:list") code = cmdWorkplacesList(flags);
 else if (cmd === "agents:install") code = await cmdAgentsInstall(flags);
 else if (cmd === "hire") code = await cmdHire(flags);
@@ -513,9 +527,10 @@ else if (cmd === "check") {
   const w = cmdWorkplacesCheck(flags);
   const b = cmdBoardsCheck(flags);
   const e = cmdEpicsCheck(flags);
-  code = code || w || b || e;
+  const c = cmdCriteriaCheck(flags);
+  code = code || w || b || e || c;
 } else {
-  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | epics:check | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
+  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | epics:check | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
   code = 2;
 }
 if (code !== null && code !== undefined) process.exit(code);

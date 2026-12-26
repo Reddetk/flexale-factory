@@ -1,0 +1,18 @@
+{
+  "id": "dor",
+  "title": "Definition of Ready",
+  "version": 1,
+  "date": "2026-12-26",
+  "owner": "dor-agent",
+  "ownerPosition": "dor-agent",
+  "gates": ["dor", "plan", "decompose"],
+  "scope": "Готовность тикета к работе (перед In Dev): конверт, план, проверка плана, декомпозиция. Отдельная сущность от DoD.",
+  "items": [
+    { "id": "R-01", "check": "Конверт тикета полный для своего типа", "proof": "python tools/ticket_lint.py T-NNNN.md -> [ok]" },
+    { "id": "R-02", "check": "Есть plan_ref и план по шаблону с YAML-шапкой протокола", "proof": "protocol_gate.py T-NNNN --stage dor" },
+    { "id": "R-03", "check": "План проверен слепым companion (модель ≠ автор), verdict pass", "proof": "protocol_gate.py --stage plan" },
+    { "id": "R-04", "check": "Каждый шаг декомпозирован: подзадача, наблюдаемый DoD-критерий, команда проверки; проверено companion", "proof": "protocol_gate.py --stage decompose" },
+    { "id": "R-05", "check": "AC / done_when отражены в плане и декомпозиции", "proof": "план: Situation/AC + §2.1" },
+    { "id": "R-06", "check": "Профильный skill назван; гейты не block; WIP не превышен", "proof": "шапка плана (skill), gates тикета" }
+  ]
+}

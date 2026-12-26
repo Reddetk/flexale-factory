@@ -32,12 +32,14 @@ check-offline:
 	$(NODE) src/cli.mjs models:check --catalog "$(SNAPSHOT)"
 	$(NODE) src/cli.mjs workplaces:check --offline
 	$(NODE) src/cli.mjs boards:check
+	$(NODE) src/cli.mjs criteria:check
 	$(NODE) src/cli.mjs epics:check
 
 check-live:
 	$(NODE) src/cli.mjs models:check
 	$(NODE) src/cli.mjs workplaces:check
 	$(NODE) src/cli.mjs boards:check
+	$(NODE) src/cli.mjs criteria:check
 	$(NODE) src/cli.mjs epics:check
 	$(NODE) src/doctor.mjs --live --workspace "$(WORKSPACE)"
 

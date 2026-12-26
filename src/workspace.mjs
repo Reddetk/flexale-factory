@@ -3,6 +3,8 @@ import { join, resolve } from "node:path";
 
 export const REQUIRED_FILES = [
   "team/protocol.md",
+  "team/dor.md",
+  "team/dod.md",
   "team/dor-dod.md",
   "team/templates/plan.md",
   "tools/protocol_gate.py",

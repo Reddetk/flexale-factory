@@ -4,34 +4,99 @@
     "kanban": {
       "title": "Kanban",
       "purpose": "Визуализирует, чем заняты обеспечивающие роли: PM, BA, SA, DevOps, Discovery Researcher. Непрерывный поток без спринтов.",
-      "states": ["To Do", "In Progress", "In Review", "Done"],
-      "stateToPhase": { "In Progress": "build", "Done": "close" },
-      "advance": { "build": "Done" },
-      "transitions": {
-        "To Do": ["In Progress", "Done"],
-        "In Progress": ["In Review", "Done"],
-        "In Review": ["In Progress", "Done"]
+      "states": [
+        "To Do",
+        "In Progress",
+        "In Review",
+        "Done"
+      ],
+      "stateToPhase": {
+        "In Progress": "build",
+        "Done": "close"
       },
-      "positions": ["discovery-researcher", "product-manager", "business-analyst", "system-analyst", "devops"]
+      "advance": {
+        "build": "Done"
+      },
+      "transitions": {
+        "To Do": [
+          "In Progress",
+          "Done"
+        ],
+        "In Progress": [
+          "In Review",
+          "Done"
+        ],
+        "In Review": [
+          "In Progress",
+          "Done"
+        ]
+      },
+      "positions": [
+        "discovery-researcher",
+        "product-manager",
+        "business-analyst",
+        "system-analyst",
+        "devops"
+      ]
     },
     "sprint": {
       "title": "Sprint conveyor",
       "purpose": "Производственный конвейер по спринтам: дизайн, QA, frontend, backend, assurance. Работа идёт спринтами из эпик-матрицы.",
-      "states": ["To Do", "In Dev", "In Review", "In QA", "Blocked", "Done"],
-      "stateToPhase": { "In Dev": "build", "In QA": "accept", "Done": "close" },
-      "advance": { "build": "In Review", "accept": "Done" },
-      "transitions": {
-        "To Do": ["In Dev", "Blocked"],
-        "In Dev": ["In Review", "Blocked"],
-        "In Review": ["In QA", "In Dev", "Blocked"],
-        "In QA": ["Done", "In Dev", "Blocked"],
-        "Blocked": ["In Dev", "In Review", "In QA"]
+      "states": [
+        "To Do",
+        "In Dev",
+        "In Review",
+        "In QA",
+        "Blocked",
+        "Done"
+      ],
+      "stateToPhase": {
+        "In Dev": "build",
+        "In QA": "accept",
+        "Done": "close"
       },
-      "phases": ["Sprint Planning", "Sprint Teach", "Execution", "Sprint Review", "Retrospective", "Closed"],
+      "advance": {
+        "build": "In Review",
+        "accept": "Done"
+      },
+      "transitions": {
+        "To Do": [
+          "In Dev",
+          "Blocked"
+        ],
+        "In Dev": [
+          "In Review",
+          "Blocked"
+        ],
+        "In Review": [
+          "In QA",
+          "In Dev",
+          "Blocked"
+        ],
+        "In QA": [
+          "Done",
+          "In Dev",
+          "Blocked"
+        ],
+        "Blocked": [
+          "In Dev",
+          "In Review",
+          "In QA"
+        ]
+      },
+      "phases": [
+        "Sprint Planning",
+        "Sprint Teach",
+        "Execution",
+        "Sprint Review",
+        "Retrospective",
+        "Closed"
+      ],
       "positions": [
         "ux-designer",
         "brand-designer",
         "ui-designer",
+        "dor-agent",
         "dod-agent",
         "verifier",
         "vision-verifier",

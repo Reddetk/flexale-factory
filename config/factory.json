@@ -14,6 +14,13 @@
     "enabled": true,
     "minSkillBytes": 200
   },
+  "review": {
+    "$comment": "Кросс-ревью коллег — advisory, не гейт мерджа; 1 ревьюер по умолчанию. Обязательный approve — только для риск-путей и от другой роли (SA/QA/DoD), не от коллеги той же должности.",
+    "mode": "advisory",
+    "maxReviewers": 1,
+    "requiredFor": ["auth", "security", "migration", "api-contract", "infra"],
+    "requiredApprovals": 1
+  },
   "inboxDir": "inbox",
   "stateToPhase": {
     "In Dev": "build",

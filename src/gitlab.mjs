@@ -52,12 +52,15 @@ export function colleagueSlots(slots, slotId) {
   return (slots || []).filter((s) => s.id !== slotId && s.position === self.position);
 }
 
-export function reviewPrompt(evt, reviewerSlot) {
+export function reviewPrompt(evt, reviewerSlot, mode = "advisory") {
   return [
-    `FACTORY-REVIEW {"ticket":"${evt.ticket}","mr_iid":"${evt.mrIid ?? ""}","reviewer":"${reviewerSlot.id}"}`,
+    `FACTORY-REVIEW {"ticket":"${evt.ticket}","mr_iid":"${evt.mrIid ?? ""}","reviewer":"${reviewerSlot.id}","mode":"${mode}"}`,
     `Коллега из твоей должности (${reviewerSlot.position}) открыл merge request по тикету ${evt.ticket}.`,
     evt.url ? `MR: ${evt.url}` : "",
     evt.sourceBranch ? `Ветка: ${evt.sourceBranch} -> ${evt.targetBranch || "main"}.` : "",
+    mode === "advisory"
+      ? "Это advisory-ревью: замечания не блокируют мердж, но помогают качеству."
+      : "Это обязательное ревью риск-изменения: без approve мердж не принимать.",
     "Отревьюй его код между делом (не бросай свой текущий тикет и не меняй state тикета).",
     "Проверь соответствие AC/DoD, тесты и риски; если всё ок — поставь approve в GitLab (или подтверди в ответе), если нет — перечисли, что исправить.",
     'Ответь коротким JSON: {"verdict":"approve|changes","reasons":[]}',

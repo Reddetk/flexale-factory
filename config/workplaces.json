@@ -259,6 +259,39 @@
       }
     },
     {
+      "id": "dor-agent",
+      "department": "assurance",
+      "board": "sprint",
+      "count": 1,
+      "specializations": [
+        "dor-readiness"
+      ],
+      "frame": "team/frames/pm.md",
+      "model": "llm:mid:text+tools",
+      "mcp": [
+        "open-notebook",
+        "browse"
+      ],
+      "shell": [
+        "python tools/ticket_lint.py *",
+        "python tools/plan_lint.py *",
+        "python tools/protocol_gate.py *",
+        "git diff *",
+        "git log *"
+      ],
+      "skills": [
+        "asd-ste100"
+      ],
+      "teach": {
+        "enabled": true,
+        "sources": [
+          "INVEST",
+          "Definition of Ready practices",
+          "Given-When-Then / AC"
+        ]
+      }
+    },
+    {
       "id": "dod-agent",
       "department": "assurance",
       "board": "sprint",

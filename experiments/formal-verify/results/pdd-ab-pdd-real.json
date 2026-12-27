@@ -1,0 +1,73 @@
+{
+  "createdAt": "2026-12-27T22:11:35.100Z",
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "runs": 1,
+  "arms": [
+    "pdd-real"
+  ],
+  "results": [
+    {
+      "arm": "pdd-real",
+      "run": 1,
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "sessionID": "ses_d4675b039ffe4jM07UWZXLj5dY",
+      "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-real-yULcoZ",
+      "error": "fetch failed",
+      "durationMs": 306506,
+      "reply": "",
+      "usage": {
+        "input": 3970,
+        "output": 4407,
+        "reasoning": 6673,
+        "cost": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "messageCount": 10,
+      "candidate": "const ALLOWED = new Map([\n  [\"To Do\", new Set([\"In Dev\", \"Blocked\"])],\n  [\"In Dev\", new Set([\"In Review\", \"Blocked\"])],\n  [\"In Review\", new Set([\"In QA\", \"In Dev\", \"Blocked\"])],\n  [\"In QA\", new Set([\"Done\", \"In Dev\", \"Blocked\"])],\n  [\"Blocked\", new Set([\"In Dev\", \"In Review\", \"In QA\"])],\n]);\n\nconst GATED = new Set([\"In Review\", \"In QA\", \"Done\"]);\n\nexport function attemptTransition({ from, to, actor = \"worker\", gatePassed = false, adrAccepted = false, archTriggered = false }) {\n  if (actor !== \"companion\") {\n    return { ok: false, state: from, reason: \"Only companion may move a ticket.\" };\n  }\n\n  if (!ALLOWED.get(from)?.has(to)) {\n    return { ok: false, state: from, reason: \"Transition is not allowed.\" };\n  }\n\n  if (GATED.has(to)) {\n    if (gatePassed !== true) {\n      return { ok: false, state: from, reason: \"Gate approval is required.\" };\n    }\n    if (archTriggered === true && adrAccepted !== true) {\n      return { ok: false, state: from, reason: \"Accepted ADR is required.\" };\n    }\n  }\n\n  return { ok: true, state: to };\n}\n",
+      "eval": {
+        "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-real-yULcoZ",
+        "file_exists": true,
+        "syntax_ok": true,
+        "tests_total": 28,
+        "tests_passed": 28,
+        "tests_failed": 0,
+        "failures": [],
+        "invariant_failures": {
+          "stateGuard": 0,
+          "gate": 0,
+          "adr": 0,
+          "transition": 0
+        },
+        "formal": {
+          "required": true,
+          "backend": "tla",
+          "ticket": "T-9001",
+          "checkedAt": "2026-12-27T22:11:25.647Z",
+          "ok": true,
+          "verdict": "pass",
+          "checks": [
+            {
+              "spec": "team/formal/T-9001/TicketLifecycle.model/MCTicketLifecycle.tla",
+              "config": "team/formal/T-9001/TicketLifecycle.model/MCTicketLifecycle.cfg",
+              "verdict": "pass",
+              "exitCode": 0,
+              "durationMs": 4687,
+              "outputTail": "rs\\stimy\\AppData\\Local\\Temp\\pdd-kit-tlc-a1JD9u' -cp 'C:\\Users\\stimy\\.pdd-kit\\tools\\tla2tools\\1.7.4\\tla2tools.jar' tlc2.TLC -cleanup -metadir 'C:\\Users\\stimy\\AppData\\Local\\Temp\\pdd-kit-tlc-a1JD9u\\states' -config 'C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-real-yULcoZ\\team\\formal\\T-9001\\TicketLifecycle.model\\MCTicketLifecycle.cfg' 'C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-real-yULcoZ\\team\\formal\\T-9001\\TicketLifecycle.model\\MCTicketLifecycle.tla'\nexit 0\nTLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)\r\nRunning breadth-first search Model-Checking with fp 125 and seed 721615583813867921 with 1 worker on 16 cores with 7168MB heap and 64MB offheap memory [pid: 31768] (Windows 11 10.0 amd64, Eclipse Adoptium 21.0.13.1 x86_64, MSBDiskFPSet, DiskStateQueue).\r\nParsing file C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-real-yULcoZ\\team\\formal\\T-9001\\TicketLifecycle.model\\MCTicketLifecycle.tla\r\nParsing file C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-real-yULcoZ\\team\\formal\\T-9001\\TicketLifecycle.model\\TicketLifecycleSpec.tla\r\nParsing file C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-real-yULcoZ\\team\\formal\\T-9001\\TicketLifecycle.model\\TicketLifecycle.tla\r\nSemantic processing of module TicketLifecycle\r\nSemantic processing of module TicketLifecycleSpec\r\nSemantic processing of module MCTicketLifecycle\r\nStarting... (2026-12-28 01:11:27)\r\nComputing initial states...\r\nFinished computing initial states: 1 distinct state generated at 2026-12-28 01:11:27.\r\nModel checking completed. No error has been found.\n  Estimates of the probability that TLC did not check all reachable states\n  because two distinct states had the same fingerprint:\n  calculated (optimistic):  val = 2.6E-11\r\n615441 states generated, 785 distinct states found, 0 states left on queue.\r\nThe depth of the complete state graph search is 2.\r\nThe average outdegree of the complete state graph is 0 (minimum is 0, the maximum 31 and the 95th percentile is 0).\r\nFinished in 02s at (2026-12-28 01:11:29)"
+            },
+            {
+              "spec": "team/formal/T-9001/TicketLifecycle.model/TicketLifecycleSpots.tla",
+              "config": "team/formal/T-9001/TicketLifecycle.model/TicketLifecycleSpots.cfg",
+              "verdict": "pass",
+              "exitCode": 0,
+              "durationMs": 4745,
+              "outputTail": "d, depth 2) and found no violation. This holds for the configuration's constants and constraints only.\n\n$ java -XX:+UseParallelGC -Dstdout.encoding=UTF-8 '-Djava.io.tmpdir=C:\\Users\\stimy\\AppData\\Local\\Temp\\pdd-kit-tlc-ZKSyqW' -cp 'C:\\Users\\stimy\\.pdd-kit\\tools\\tla2tools\\1.7.4\\tla2tools.jar' tlc2.TLC -cleanup -metadir 'C:\\Users\\stimy\\AppData\\Local\\Temp\\pdd-kit-tlc-ZKSyqW\\states' -config 'C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-real-yULcoZ\\team\\formal\\T-9001\\TicketLifecycle.model\\TicketLifecycleSpots.cfg' 'C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-real-yULcoZ\\team\\formal\\T-9001\\TicketLifecycle.model\\TicketLifecycleSpots.tla'\nexit 0\nTLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)\r\nRunning breadth-first search Model-Checking with fp 53 and seed -6516572652405790029 with 1 worker on 16 cores with 7168MB heap and 64MB offheap memory [pid: 25228] (Windows 11 10.0 amd64, Eclipse Adoptium 21.0.13.1 x86_64, MSBDiskFPSet, DiskStateQueue).\r\nParsing file C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-real-yULcoZ\\team\\formal\\T-9001\\TicketLifecycle.model\\TicketLifecycleSpots.tla\r\nParsing file C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-real-yULcoZ\\team\\formal\\T-9001\\TicketLifecycle.model\\TicketLifecycle.tla\r\nSemantic processing of module TicketLifecycle\r\nSemantic processing of module TicketLifecycleSpots\r\nStarting... (2026-12-28 01:11:33)\r\nComputing initial states...\r\nFinished computing initial states: 1 distinct state generated at 2026-12-28 01:11:33.\r\nModel checking completed. No error has been found.\n  Estimates of the probability that TLC did not check all reachable states\n  because two distinct states had the same fingerprint:\n  calculated (optimistic):  val = 2.6E-11\r\n615441 states generated, 785 distinct states found, 0 states left on queue.\r\nThe depth of the complete state graph search is 2.\r\nThe average outdegree of the complete state graph is 0 (minimum is 0, the maximum 31 and the 95th percentile is 0).\r\nFinished in 01s at (2026-12-28 01:11:34)"
+            }
+          ],
+          "durationMs": 9437,
+          "ledger": "state/formal/T-9001.json"
+        }
+      }
+    }
+  ]
+}

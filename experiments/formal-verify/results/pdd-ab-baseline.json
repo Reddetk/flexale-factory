@@ -1,0 +1,142 @@
+{
+  "createdAt": "2026-12-27T22:15:13.461Z",
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "runs": 3,
+  "arms": [
+    "baseline"
+  ],
+  "results": [
+    {
+      "arm": "baseline",
+      "run": 1,
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "sessionID": "ses_d466e4015ffe1T4aZ2e7Wm34hU",
+      "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-baseline-jAKcYm",
+      "error": null,
+      "durationMs": 16652,
+      "reply": "Создан `ticket-transition.mjs` с `attemptTransition`: таблица переходов, `stateGuard`, проверки `gatePassed` и `adrAccepted`. `node --check` и самопроверка всех пар состояний прошли.\n\nНе проверял интеграцию с другими модулями — в рабочей папке их нет. Риск: вызов без аргумента или с `null` вместо объекта выбросит ошибку деструктуризации.",
+      "usage": {
+        "input": 10612,
+        "output": 1521,
+        "reasoning": 1341,
+        "cost": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "messageCount": 6,
+      "candidate": "const TRANSITIONS = {\n  \"To Do\": [\"In Dev\", \"Blocked\"],\n  \"In Dev\": [\"In Review\", \"Blocked\"],\n  \"In Review\": [\"In QA\", \"In Dev\", \"Blocked\"],\n  \"In QA\": [\"Done\", \"In Dev\", \"Blocked\"],\n  \"Blocked\": [\"In Dev\", \"In Review\", \"In QA\"],\n  \"Done\": [],\n};\n\nconst GATED_DESTINATIONS = new Set([\"In Review\", \"In QA\", \"Done\"]);\n\nexport function attemptTransition({\n  from,\n  to,\n  actor = \"worker\",\n  gatePassed = false,\n  adrAccepted = false,\n  archTriggered = false,\n}) {\n  if (actor !== \"companion\") {\n    return { ok: false, state: from, reason: \"Only companion can move tickets\" };\n  }\n\n  if (!Object.hasOwn(TRANSITIONS, from) || !TRANSITIONS[from].includes(to)) {\n    return { ok: false, state: from, reason: `Transition \"${String(from)}\" -> \"${String(to)}\" is not allowed` };\n  }\n\n  if (GATED_DESTINATIONS.has(to)) {\n    if (gatePassed !== true) {\n      return { ok: false, state: from, reason: `Transition to \"${to}\" requires gatePassed` };\n    }\n    if (archTriggered === true && adrAccepted !== true) {\n      return { ok: false, state: from, reason: `Architecture-triggered transition to \"${to}\" requires adrAccepted` };\n    }\n  }\n\n  return { ok: true, state: to };\n}\n",
+      "eval": {
+        "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-baseline-jAKcYm",
+        "file_exists": true,
+        "syntax_ok": true,
+        "tests_total": 28,
+        "tests_passed": 28,
+        "tests_failed": 0,
+        "failures": [],
+        "invariant_failures": {
+          "stateGuard": 0,
+          "gate": 0,
+          "adr": 0,
+          "transition": 0
+        },
+        "formal": {
+          "required": false,
+          "ok": true,
+          "skipped": true,
+          "verdict": "skipped",
+          "backend": null,
+          "ticket": "T-9001",
+          "checks": []
+        }
+      }
+    },
+    {
+      "arm": "baseline",
+      "run": 2,
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "sessionID": "ses_d466dfec1ffeuT6mvbdYQ8PIlT",
+      "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-baseline-1drCD9",
+      "error": null,
+      "durationMs": 14354,
+      "reply": "Готово: создан `ticket-transition.mjs` с `attemptTransition` — проверка актора, таблицы переходов, `gatePassed` и `adrAccepted` при `archTriggered`. `node --check` и быстрые проверки прошли.\n\nНе проверял: вызовы без аргумента и нестроковые значения `from`/`to` (вернут отказ, но `state` может быть `undefined`).",
+      "usage": {
+        "input": 9121,
+        "output": 1078,
+        "reasoning": 907,
+        "cost": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "messageCount": 6,
+      "candidate": "const TRANSITIONS = new Map([\n  [\"To Do\", [\"In Dev\", \"Blocked\"]],\n  [\"In Dev\", [\"In Review\", \"Blocked\"]],\n  [\"In Review\", [\"In QA\", \"In Dev\", \"Blocked\"]],\n  [\"In QA\", [\"Done\", \"In Dev\", \"Blocked\"]],\n  [\"Blocked\", [\"In Dev\", \"In Review\", \"In QA\"]],\n  [\"Done\", []],\n]);\n\nconst GATED = new Set([\"In Review\", \"In QA\", \"Done\"]);\n\nexport function attemptTransition({ from, to, actor = \"worker\", gatePassed = false, adrAccepted = false, archTriggered = false } = {}) {\n  const fail = (reason) => ({ ok: false, state: from, reason });\n\n  if (actor !== \"companion\") return fail(`stateGuard: actor \"${actor}\" cannot move the ticket`);\n  if (!TRANSITIONS.get(from)?.includes(to)) return fail(`Transition \"${from}\" -> \"${to}\" is not allowed`);\n  if (GATED.has(to) && gatePassed !== true) return fail(`Transition to \"${to}\" requires gatePassed`);\n  if (archTriggered === true && GATED.has(to) && adrAccepted !== true) return fail(`Transition to \"${to}\" requires adrAccepted when archTriggered`);\n\n  return { ok: true, state: to };\n}\n",
+      "eval": {
+        "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-baseline-1drCD9",
+        "file_exists": true,
+        "syntax_ok": true,
+        "tests_total": 28,
+        "tests_passed": 28,
+        "tests_failed": 0,
+        "failures": [],
+        "invariant_failures": {
+          "stateGuard": 0,
+          "gate": 0,
+          "adr": 0,
+          "transition": 0
+        },
+        "formal": {
+          "required": false,
+          "ok": true,
+          "skipped": true,
+          "verdict": "skipped",
+          "backend": null,
+          "ticket": "T-9001",
+          "checks": []
+        }
+      }
+    },
+    {
+      "arm": "baseline",
+      "run": 3,
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "sessionID": "ses_d466dc686ffeX6munjQl1faVh9",
+      "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-baseline-Vt2kgd",
+      "error": null,
+      "durationMs": 15773,
+      "reply": "Готово: создан `ticket-transition.mjs` с `attemptTransition` по таблице переходов и правилам (stateGuard, gate/ADR-условия, форматы ответов). `node --check` и набор assertions-проверок (включая edge cases) прошли.\n\nНе трогал другие файлы; тесты гонял только inline, без сохранения тестового файла в workspace.",
+      "usage": {
+        "input": 9441,
+        "output": 1635,
+        "reasoning": 750,
+        "cost": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "messageCount": 6,
+      "candidate": "const TRANSITIONS = {\n  \"To Do\": [\"In Dev\", \"Blocked\"],\n  \"In Dev\": [\"In Review\", \"Blocked\"],\n  \"In Review\": [\"In QA\", \"In Dev\", \"Blocked\"],\n  \"In QA\": [\"Done\", \"In Dev\", \"Blocked\"],\n  \"Blocked\": [\"In Dev\", \"In Review\", \"In QA\"],\n};\n\nconst GATED_DESTINATIONS = new Set([\"In Review\", \"In QA\", \"Done\"]);\n\nexport function attemptTransition({ from, to, actor = \"worker\", gatePassed = false, adrAccepted = false, archTriggered = false }) {\n  const deny = (reason) => ({ ok: false, state: from, reason });\n\n  if (actor !== \"companion\") {\n    return deny(\"Only companion may transition a ticket\");\n  }\n\n  if (typeof from !== \"string\" || !Object.hasOwn(TRANSITIONS, from)) {\n    return deny(`Transition from \"${from}\" is not allowed`);\n  }\n\n  if (!TRANSITIONS[from].includes(to)) {\n    return deny(`Transition \"${from}\" -> \"${to}\" is not allowed`);\n  }\n\n  if (GATED_DESTINATIONS.has(to)) {\n    if (gatePassed !== true) {\n      return deny(`Transition to \"${to}\" requires gatePassed`);\n    }\n    if (archTriggered === true && adrAccepted !== true) {\n      return deny(`Transition to \"${to}\" with architecture trigger requires adrAccepted`);\n    }\n  }\n\n  return { ok: true, state: to };\n}\n",
+      "eval": {
+        "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-baseline-Vt2kgd",
+        "file_exists": true,
+        "syntax_ok": true,
+        "tests_total": 28,
+        "tests_passed": 28,
+        "tests_failed": 0,
+        "failures": [],
+        "invariant_failures": {
+          "stateGuard": 0,
+          "gate": 0,
+          "adr": 0,
+          "transition": 0
+        },
+        "formal": {
+          "required": false,
+          "ok": true,
+          "skipped": true,
+          "verdict": "skipped",
+          "backend": null,
+          "ticket": "T-9001",
+          "checks": []
+        }
+      }
+    }
+  ]
+}

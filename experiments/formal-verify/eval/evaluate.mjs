@@ -92,7 +92,7 @@ export async function evaluateWorkspace(workspace, { ticketId = "T-9001", runFor
   return result;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const ws = process.argv[2];
   if (!ws) {
     console.error("usage: node evaluate.mjs <workspace>");

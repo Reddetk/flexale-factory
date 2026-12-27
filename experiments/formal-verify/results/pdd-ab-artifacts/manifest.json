@@ -1,0 +1,9 @@
+{
+  "replay": ["node", "replay.mjs"],
+  "files": [
+    "ticket-transition.mjs",
+    "team/formal/T-9001/TicketLifecycle.model/TicketLifecycle.tla",
+    "team/formal/T-9001/TicketLifecycle.model/crosscheck/replay.mjs",
+    "team/formal/T-9001/TicketLifecycle.model/crosscheck/manifest.json"
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "schema": "pdd-kit/differential-report/v1",
+  "root": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-real-yULcoZ",
+  "manifest": {
+    "path": "team/formal/T-9001/TicketLifecycle.model/crosscheck/manifest.json",
+    "sha256": "083b2a3259a47e92cb3746eef76116843de8a333f20a8bd2abd4f9214e84cf60"
+  },
+  "files": [
+    {
+      "path": "ticket-transition.mjs",
+      "sha256": "c4f04759354296d74c000b95ebbae2c8aa909ae815abd3981121ff89a2377eca"
+    },
+    {
+      "path": "team/formal/T-9001/TicketLifecycle.model/TicketLifecycle.tla",
+      "sha256": "c270e26a27e45731a07b801c5d39bcf48be62b1a2db058c9ba8c37c2c25ab0a6"
+    },
+    {
+      "path": "team/formal/T-9001/TicketLifecycle.model/crosscheck/replay.mjs",
+      "sha256": "05395ed3b6d82cc1c0dca37709671f23ee59f91b6e244029a3afe17e3e1a063b"
+    },
+    {
+      "path": "team/formal/T-9001/TicketLifecycle.model/crosscheck/manifest.json",
+      "sha256": "083b2a3259a47e92cb3746eef76116843de8a333f20a8bd2abd4f9214e84cf60"
+    }
+  ],
+  "mode": "replay",
+  "seed": "42",
+  "cases": 100,
+  "edge_cases": 17,
+  "disagreements": 0,
+  "examples": [],
+  "coverage": null,
+  "errors": [],
+  "started": "2026-12-27T22:12:59.669Z",
+  "finished": "2026-12-27T22:13:45.012Z"
+}

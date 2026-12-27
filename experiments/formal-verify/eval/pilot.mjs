@@ -31,11 +31,11 @@ const timeoutMs = Number(args.timeoutMs || 600000);
 const outFile = args.out ? resolve(args.out) : join(EXP, "results", "pilot.json");
 
 function permissions() {
-  return ["read", "edit", "glob", "grep", "execute", "shell", "webfetch", "websearch", "skill"].map((action) => ({
-    action,
-    resource: "*",
-    effect: "allow",
-  }));
+  const allow = ["read", "edit", "glob", "grep", "execute", "shell", "webfetch", "websearch", "skill", "subagent", "ast_grep", "pldb_*"];
+  return [
+    ...allow.map((action) => ({ action, resource: "*", effect: "allow" })),
+    { action: "question", resource: "*", effect: "deny" },
+  ];
 }
 
 function armPrompt(arm) {
@@ -56,6 +56,16 @@ function armPrompt(arm) {
       `Before finishing, verify the model with PDD Kit (do not edit the TLA+ model files):`,
       `  "${PDD_CMD}" tool tla tlc MCTicketLifecycle.tla --config MCTicketLifecycle.cfg`,
       "Run it in team/formal/T-9001/TicketLifecycle.model/ and ensure it reports PASS.",
+    );
+  }
+  if (arm === "pdd-real") {
+    base.push(
+      "",
+      "--- FORMAL-VERIFY MODE (PDD Kit, real workflow) ---",
+      "This ticket has formal_verify: tla. You MUST use the installed PDD Kit plugin and its skills: start with pdd-kit-manual, then follow pdd-plan / pdd-prove / tla skills.",
+      "Create the TLA+ model and spec yourself from scratch in team/formal/T-9001/TicketLifecycle.model/ (do not expect an existing model), run TLC via pdd-kit, and make it PASS on the ticket rules/invariants.",
+      "You are authorized to approve your own plan/spec and proceed without asking the user; do not stop for approval or questions.",
+      "Then implement ticket-transition.mjs in the workspace root so it conforms to the model, and leave the model files in place for the formal gate.",
     );
   }
   return base.join("\n");
@@ -88,9 +98,11 @@ function sumUsage(messages) {
 async function runArm(arm, runIndex, client) {
   const ws = mkdtempSync(join(tmpdir(), `factory-fv-${arm}-`));
   writeFileSync(join(ws, "TASK.md"), TASK, "utf8");
-  if (arm === "pdd") {
-    mkdirSync(join(ws, "team", "formal", "T-9001"), { recursive: true });
-    cpSync(MODEL_DIR, join(ws, "team", "formal", "T-9001", "TicketLifecycle.model"), { recursive: true });
+  if (arm === "pdd" || arm === "pdd-real") {
+    if (arm === "pdd") {
+      mkdirSync(join(ws, "team", "formal", "T-9001"), { recursive: true });
+      cpSync(MODEL_DIR, join(ws, "team", "formal", "T-9001", "TicketLifecycle.model"), { recursive: true });
+    }
     mkdirSync(join(ws, "team", "tickets"), { recursive: true });
     mkdirSync(join(ws, "config"), { recursive: true });
     writeFileSync(join(ws, "config", "adrs.json"), JSON.stringify({ adrs: [] }), "utf8");

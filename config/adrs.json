@@ -13,6 +13,32 @@
       "doc": "team/adr/ADR-0001.md",
       "supersedes": null,
       "superseded_by": null
+    },
+    {
+      "id": "ADR-0002",
+      "title": "Vision-verifier: прямой локальный Qwen4 API вместо сессии OpenCode",
+      "status": "Accepted",
+      "date": "2026-12-27",
+      "ticket": null,
+      "author": "architect-solution",
+      "reviewer": "architect-review",
+      "principles": ["P-03", "P-06", "P-07"],
+      "doc": "team/adr/ADR-0002.md",
+      "supersedes": null,
+      "superseded_by": null
+    },
+    {
+      "id": "ADR-0003",
+      "title": "Story points фабрики LLM-агентов: 3 эталона, кросс-эстимация ролей, без Daily Scrum",
+      "status": "Accepted",
+      "date": "2026-12-27",
+      "ticket": null,
+      "author": "product-manager-product-owner",
+      "reviewer": "architect-review",
+      "principles": ["P-01", "P-06", "P-07"],
+      "doc": "team/adr/ADR-0003.md",
+      "supersedes": null,
+      "superseded_by": null
     }
   ]
 }

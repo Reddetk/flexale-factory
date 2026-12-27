@@ -1,4 +1,95 @@
 {
-  "$comment": "Эпик-матрица: эпик → user stories (As/I want/So that + Given-When-Then AC) → role (позиция) + area (слот специалиста) + sprint (S-NN или null) + tickets (T-NNNN). Валидация: `npm run check` / `node src/cli.mjs epics:check`. Sprint Planning выбирает сюда stories с sprint=null и распределяет по спринтам.",
-  "epics": []
+  "$comment": "Эпик-матрица фабрики (реальные незакрытые дыры из docs/AUDIT-2026-12-27.md и цель сессии). Эпик → user stories (As/I want/So that + Given-When-Then AC) → role (позиция) + area (слот специалиста) + sprint (S-NN или null) + tickets (T-NNNN). Валидация: `node src/cli.mjs epics:check`. Sprint Planning выбирает сюда stories с sprint=null и распределяет по спринтам.",
+  "epics": [
+    {
+      "id": "E-01",
+      "title": "Live E2E жизненного цикла тикета и контроль архитектурных решений",
+      "goal": "Тикет проходит полный live-цикл Plane webhook → build → MR → In QA → gate done → Done без ручных сбросов run, а архитектурно значимые изменения не проходят без Accepted ADR.",
+      "stories": [
+        {
+          "id": "US-01.1",
+          "as": "Product Manager",
+          "iWant": "чтобы новый тикет проходил полный live E2E после webhook Plane, а при провале gate done run перезапускался автоматически",
+          "soThat": "приёмка инкремента подтверждалась evidence в state/runs и Project Pages без ручных переходов",
+          "ac": [
+            "Given тикет создан в Plane и переведён in In Dev, when serve получает webhook issue, then фаза build выполняется и companion переводит тикет in In Review только после pass гейтов",
+            "Given агент завершил шаги, when создан MR и он влит, then companion переводит тикет in In QA и фаза accept подтверждает gate done с evidence в state/runs",
+            "Given gate done не подтверждён, when accept завершился ошибкой, then тикет остаётся in In QA, run фиксирует blocked, а повторный запуск после исправления перезапускает фазу",
+            "Given тикет дошёл до Done, when открыта Project Page, then страница тикета содержит актуальные evidence и план"
+          ],
+          "role": "product-manager",
+          "area": "product-manager-product-owner",
+          "sprint": "S-01",
+          "tickets": []
+        },
+        {
+          "id": "US-01.2",
+          "as": "архитектор",
+          "iWant": "чтобы требование R-07 (Accepted ADR при архитектурном триггере) проверялось гейтом и диспетчером автоматически",
+          "soThat": "архитектурно значимый тикет не мог пройти планирование без зафиксированного решения и ревью",
+          "ac": [
+            "Given тикет имеет архитектурный триггер (новый модуль, контракт, хранилище, auth/security, инфраструктура), when гейт проходит стадию plan, then требуется Accepted ADR из config/adrs.json со ссылкой в тикете или плане",
+            "Given ADR отсутствует или не Accepted, when диспетчер запускает фазу build, then фаза блокируется с указанием отсутствующего ADR",
+            "Given Accepted ADR указан в тикете, when гейт plan запускается повторно, then проверка проходит без ложного блокирования"
+          ],
+          "role": "architect",
+          "area": "architect-solution",
+          "sprint": "S-01",
+          "tickets": []
+        }
+      ]
+    },
+    {
+      "id": "E-02",
+      "title": "Автономный GitLab-контур, bootstrap Plane и наполнение проекта IDEA",
+      "goal": "Агенты сами доводят работу до MR, локальный Plane поднимается воспроизводимо одной командой, а новый проект IDEA получает стартовые тикеты в модулях и цикле.",
+      "stories": [
+        {
+          "id": "US-02.1",
+          "as": "backend-разработчик",
+          "iWant": "чтобы после pass шагов агент сам создавал ветку T-NNNN и MR с описанием и evidence",
+          "soThat": "MR-поток стартовал без ручного создания ветки и merge request",
+          "ac": [
+            "Given шаги тикета прошли gate steps, when диспетчер завершает фазу build, then создаётся ветка с T-NNNN и MR в проекте GitLab",
+            "Given MR создан, when poller видит MR open, then companion переводит тикет in In Review и запускает advisory review",
+            "Given ветка и MR уже существуют, when фаза повторяется, then операция идемпотентна и не создаёт дубль MR"
+          ],
+          "role": "backend-dev",
+          "area": "backend-dev-platform",
+          "sprint": "S-01",
+          "tickets": []
+        },
+        {
+          "id": "US-02.2",
+          "as": "DevOps",
+          "iWant": "чтобы bootstrap локального Plane (контейнеры, проект, вебхук) был идемпотентной командой",
+          "soThat": "на чистой машине контур поднимался воспроизводимо без ручных шагов",
+          "ac": [
+            "Given чистая машина с Docker, when выполнена команда bootstrap, then поднимается Plane, создаётся проект FACTORY и админ/ключи в .env",
+            "Given Plane уже запущен, when bootstrap запускают повторно, then существующие контейнеры и проект не дублируются",
+            "Given bootstrap завершён, when запускается check, then health Plane и структура проекта валидны"
+          ],
+          "role": "devops",
+          "area": "devops-platform-infra",
+          "sprint": "S-01",
+          "tickets": []
+        },
+        {
+          "id": "US-02.3",
+          "as": "Product Manager",
+          "iWant": "чтобы project:init для IDEA наполнял стартовые модули и цикл тикетами",
+          "soThat": "новый проект сразу исполнялся фабрикой, а тикеты автоматически попадали в локальный workspace",
+          "ac": [
+            "Given project:init --apply для IDEA, when создаются модули и цикл, then в каждом модуле и цикле есть стартовые тикеты",
+            "Given тикеты IDEA материализованы в Plane, when serve опрашивает проект, then они попадают в локальный workspace и исполняются без ручного mapping",
+            "Given повторный запуск project:init, when тикеты уже существуют, then дубли не создаются"
+          ],
+          "role": "product-manager",
+          "area": "product-manager-product-owner",
+          "sprint": "S-01",
+          "tickets": []
+        }
+      ]
+    }
+  ]
 }

@@ -43,6 +43,33 @@ test("PBR roles map columns to BA/SA+architect/PM and decision parser", () => {
   assert.match(buildPbrPrompt({ item: { id: "PB-001", title: "x" }, column: "Refining", slot: slots[1], refinement }), /Разрешённые переходы из Refining: Review, Blocked/);
 });
 
+test("PBR tick skips items already in sprint/done (refinement finished)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-pbr-skip-"));
+  try {
+    mkdirSync(join(dir, "config"), { recursive: true });
+    mkdirSync(join(dir, "state"), { recursive: true });
+    writeFileSync(join(dir, "config", "workplaces.json"), JSON.stringify(workplaces));
+    writeFileSync(join(dir, "config", "refinement.json"), JSON.stringify(refinement));
+    writeFileSync(join(dir, "config", "backlog.json"), JSON.stringify({ items: [{ id: "PB-001", order: 1, title: "in sprint", type: "task", status: "in_sprint", refinement: "Ready", points: 5, sprint: "S-01", priority: { method: "wsjf", costOfDelay: 2, jobSize: 1 }, role: "business-analyst", area: "business-analyst-bpmn-processes" }] }));
+    let calls = 0;
+    const dispatcher = {
+      root: dir,
+      slots,
+      requireActiveSlot: () => ({ sessionID: "ses_ba" }),
+      async ask() {
+        calls++;
+        return '{"refinement":"Review"}';
+      },
+    };
+    const r = await pbrTick({ dispatcher, apply: true, log: () => {} });
+    assert.equal(r.items, 1);
+    assert.equal(r.processed, 0);
+    assert.equal(calls, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("PBR tick wakes BA in Refining, applies decision, persists seen, second tick is no-op", async () => {
   const dir = mkdtempSync(join(tmpdir(), "factory-pbr-"));
   try {

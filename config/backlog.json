@@ -1,5 +1,160 @@
 {
-  "$comment": "Product Backlog — упорядоченная очередь работы (порядок = приоритет), владелец Product Manager. НЕ эпик-матрица: эпик-матрица (config/epics.json) — это дерево «эпик → user stories → роль/слот» для трассировки; бэклог — что делаем следующим и в каком порядке. Ёмкость спринта — в story points: capacity_per_sprint_sp (2000 SP = один спринт фабрики агентов). Sprint Backlog = подмножество, выбранное backlog:plan под ёмкость спринта. Поля item: id PB-NNN, order (1..N), type story|bug|task|spike|tech_debt|change_request, title, status new|refining|ready|in_sprint|done, points (story points из шкалы config/estimation.json; обязательны для in_sprint/done, для ready могут быть выставлены кросс-эстимацией на планировании/рефайнменте), priority {method: wsjf|rice, ...}, epic/story (для story обязательно), role, area, sprint|null, tickets[], reference (эталонная задача для эстимации).",
+  "$comment": "Product Backlog фабрики: упорядоченная очередь реальных незакрытых работ (эпики E-01/E-02, stories US-01.1..US-02.3). Ёмкость спринта — capacity_per_sprint_sp (2000 SP = спринт фабрики LLM-агентов). Пять ready-элементов без points оцениваются live-кросс-эстимацией (estimation:tick --apply: 3 эталонные задачи + голоса BA/SA/architect/PM → медиана), затем backlog:plan --sprint S-01. Три done-элемента PB-006..PB-008 — эталонные якоря шкалы story points (reference: true, S-00), это определения масштаба для сравнения, а не измеренная производительность. Приоритеты — решение PM по порядку исполнения, не метрика.",
   "capacity_per_sprint_sp": 2000,
-  "items": []
+  "items": [
+    {
+      "id": "PB-001",
+      "order": 1,
+      "type": "story",
+      "title": "Live E2E тикета: Plane webhook → build → MR → In QA → gate done → Done",
+      "status": "in_sprint",
+      "priority": {
+        "method": "wsjf",
+        "costOfDelay": 13,
+        "jobSize": 3
+      },
+      "epic": "E-01",
+      "story": "US-01.1",
+      "role": "product-manager",
+      "area": "product-manager-product-owner",
+      "sprint": "S-01",
+      "tickets": [],
+      "description": "Прогнать полный live E2E на реальном тикете после webhook Plane: build/plan/execute, MR flow, accept gate done, evidence в state/runs и Project Pages; при провале gate done — автоматический rework/retry.",
+      "points": 34
+    },
+    {
+      "id": "PB-002",
+      "order": 2,
+      "type": "story",
+      "title": "Агент сам создаёт ветку T-NNNN и MR после gate steps",
+      "status": "in_sprint",
+      "priority": {
+        "method": "wsjf",
+        "costOfDelay": 13,
+        "jobSize": 5
+      },
+      "epic": "E-02",
+      "story": "US-02.1",
+      "role": "backend-dev",
+      "area": "backend-dev-platform",
+      "sprint": "S-01",
+      "tickets": [],
+      "description": "После pass шагов диспетчер/агент создаёт ветку с T-NNNN и MR с описанием и evidence, идемпотентно; poller переводит MR open в In Review и запускает advisory review.",
+      "points": 13
+    },
+    {
+      "id": "PB-003",
+      "order": 3,
+      "type": "story",
+      "title": "Enforcement R-07: Accepted ADR в protocol_gate.py и диспетчере",
+      "status": "in_sprint",
+      "priority": {
+        "method": "wsjf",
+        "costOfDelay": 8,
+        "jobSize": 3
+      },
+      "epic": "E-01",
+      "story": "US-01.2",
+      "role": "architect",
+      "area": "architect-solution",
+      "sprint": "S-01",
+      "tickets": [],
+      "description": "При архитектурном триггере гейт plan и диспетчер требуют Accepted ADR из config/adrs.json со ссылкой в тикете/плане; без ADR фаза блокируется.",
+      "points": 8
+    },
+    {
+      "id": "PB-004",
+      "order": 4,
+      "type": "story",
+      "title": "Идемпотентный bootstrap локального Plane одной командой",
+      "status": "in_sprint",
+      "priority": {
+        "method": "wsjf",
+        "costOfDelay": 5,
+        "jobSize": 3
+      },
+      "epic": "E-02",
+      "story": "US-02.2",
+      "role": "devops",
+      "area": "devops-platform-infra",
+      "sprint": "S-01",
+      "tickets": [],
+      "description": "Bootstrap поднимает контейнеры Plane, создаёт проект FACTORY, админа/ключи в .env и вебхук; повторный запуск не дублирует сущности; check проверяет health и структуру.",
+      "points": 13
+    },
+    {
+      "id": "PB-005",
+      "order": 5,
+      "type": "story",
+      "title": "project:init IDEA наполняет модули и цикл стартовыми тикетами",
+      "status": "in_sprint",
+      "priority": {
+        "method": "wsjf",
+        "costOfDelay": 5,
+        "jobSize": 5
+      },
+      "epic": "E-02",
+      "story": "US-02.3",
+      "role": "product-manager",
+      "area": "product-manager-product-owner",
+      "sprint": "S-01",
+      "tickets": [],
+      "description": "Стартовые тикеты IDEA создаются в модулях и цикле, материализуются в локальный workspace и исполняются watch-циклом без ручного mapping; повторный init идемпотентен.",
+      "points": 13
+    },
+    {
+      "id": "PB-006",
+      "order": 6,
+      "type": "task",
+      "title": "Эталон 1 SP: правка текста или подписи без изменения поведения",
+      "status": "done",
+      "points": 1,
+      "reference": true,
+      "priority": {
+        "method": "wsjf",
+        "costOfDelay": 1,
+        "jobSize": 1
+      },
+      "role": "business-analyst",
+      "area": "business-analyst-bpmn-processes",
+      "sprint": "S-00",
+      "tickets": []
+    },
+    {
+      "id": "PB-007",
+      "order": 7,
+      "type": "task",
+      "title": "Эталон 8 SP: новый обработчик или экран с тестами и проверкой companion",
+      "status": "done",
+      "points": 8,
+      "reference": true,
+      "priority": {
+        "method": "wsjf",
+        "costOfDelay": 3,
+        "jobSize": 2
+      },
+      "role": "backend-dev",
+      "area": "backend-dev-platform",
+      "sprint": "S-00",
+      "tickets": []
+    },
+    {
+      "id": "PB-008",
+      "order": 8,
+      "type": "task",
+      "title": "Эталон 34 SP: сквозной контур с интеграцией, миграцией и live E2E",
+      "status": "done",
+      "points": 34,
+      "reference": true,
+      "priority": {
+        "method": "wsjf",
+        "costOfDelay": 8,
+        "jobSize": 2
+      },
+      "role": "architect",
+      "area": "architect-solution",
+      "sprint": "S-00",
+      "tickets": []
+    }
+  ]
 }

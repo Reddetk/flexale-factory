@@ -122,6 +122,8 @@ export async function pbrTick({
     const column = refinementState(item);
     const roles = PBR_COLUMN_ROLES[column] || [];
     if (!item.id || !roles.length) continue;
+    // Элементы спринта/закрытые уже прошли рефинмент — PBR их не будит.
+    if (["in_sprint", "done"].includes(item.status)) continue;
     const sig = `${column}:${item.status}`;
     if (seen[item.id]?.sig === sig) continue;
     const slots = pbrSlotsForColumn(dispatcher.slots, column);

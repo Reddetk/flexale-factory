@@ -167,6 +167,15 @@ make test            # unit-тесты (Node >= 22)
   Live 2026-12-27: `factory-build-flow.bpmn` + `factory-sprint-lifecycle.state-machine` — оба
   `pass` через `qwen4-direct` (2.5k prompt/500 completion токенов, 16 с на две диаграммы);
   глобальный конфиг Qwen приведён к фактическому `limit: {context: 12288, output: 2048}`.
+- **Реальные реестры фабрики (2026-12-27)**: `config/epics.json` — 2 эпика / 5 user stories
+  (live E2E тикета, авто-ветки/MR агентов, R-07/ADR, bootstrap Plane, IDEA-тикеты);
+  `config/backlog.json` — 8 элементов (5 ready-целей + 3 эталона 1/8/34 SP), `points` выставлены
+  live-кросс-эстимацией 4 ролей (медианы 34/13/8/13/13 SP) в `state/estimation.json`;
+  `config/sprints.json` — спринт **S-01** (feature, planned, `capacity_sp: 2000`,
+  `planned_points: 81`, 5 элементов), артефакт `state/planning/S-01.json/.md`;
+  `config/adrs.json` — ADR-0001/0002/0003 Accepted (+ документы в `team/adr/`, ADR-0002/0003
+  опубликованы в Plane Project Pages live), `config/change-requests.json` — CR-001..003 proposed.
+  PBR-автодиспетчер не будит элементы `in_sprint`/`done` (75 тестов).
 - `src/pbr.mjs` — **PBR-автодиспетчер** (`pbrAuto` в `serve`, `pbr:tick`): будит New/Refining/Review/Ready
   ответственные слоты (researcher/BA/SA+architect/PM), применяет JSON-решение с валидацией
   `refinement.json`; live на тестовом PB-902: `Refining→Review→Ready→Refining`.

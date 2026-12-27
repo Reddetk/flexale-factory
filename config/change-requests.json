@@ -1,4 +1,35 @@
 {
   "$comment": "Change Request (CR) — изменение бизнес-логики, контрактов/API, данных или процесса. Поля: id CR-NNN, title, description, kind (business-logic|contract-api|data|process), rationale, impact, status (proposed|approved|rejected|implemented), approvedBy (обязателен для approved/implemented), tickets[] (T-NNNN для implemented). В бэклоге — item type=change_request, changeRequest=CR-NNN.",
-  "requests": []
+  "requests": [
+    {
+      "id": "CR-001",
+      "title": "Авто-создание ветки T-NNNN и MR агентом после gate steps",
+      "description": "После pass шагов тикета агент/диспетчер создаёт ветку с T-NNNN и merge request в GitLab с описанием и evidence; повторный запуск идемпотентен. MR open → In Review → advisory review.",
+      "kind": "contract-api",
+      "rationale": "Сейчас MR-flow live через poller, но ветку и MR создаёт человек/API вручную; без этого конвейер не автономен.",
+      "impact": "Затрагивает src/dispatch.mjs (фаза build), GitLab-клиент/токен, git-операции в workspace, тесты и live-проверку MR.",
+      "status": "proposed",
+      "tickets": []
+    },
+    {
+      "id": "CR-002",
+      "title": "project:init IDEA наполняет модули и цикл стартовыми тикетами",
+      "description": "project:init --apply для IDEA создаёт стартовые тикеты в модулях и цикле, материализует их в локальный workspace и подключает к автоматическому исполнению; повторный запуск не создаёт дубли.",
+      "kind": "process",
+      "rationale": "Структура и аккаунты IDEA создаются, но тикеты в модулях/цикле пусты и автоматически не исполняются.",
+      "impact": "Затрагивает src/project-init.mjs, Plane API/materialization, runner watch проектов, тесты project-init.",
+      "status": "proposed",
+      "tickets": []
+    },
+    {
+      "id": "CR-003",
+      "title": "Enforcement R-07: Accepted ADR в protocol_gate.py и диспетчере",
+      "description": "При архитектурном триггере (новый модуль, контракт, хранилище, auth/security, инфраструктура) гейт plan и диспетчер требуют Accepted ADR из config/adrs.json со ссылкой в тикете или плане; без ADR фаза блокируется.",
+      "kind": "process",
+      "rationale": "DoR R-07 и реестр ADR есть, но автоматическая проверка в гейте/диспетчере не подключена.",
+      "impact": "Затрагивает tools/protocol_gate.py, src/dispatch.mjs, config/criteria/dor.json, тесты и план тикета.",
+      "status": "proposed",
+      "tickets": []
+    }
+  ]
 }

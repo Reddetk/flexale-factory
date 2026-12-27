@@ -1,4 +1,20 @@
 {
   "$comment": "Реестр спринтов: S-NN -> type (feature | maintenance | hybrid), goal, status (planned|active|closed), capacity_sp (ёмкость в story points, например 2000), items[] (PB-NNN). Заполняется backlog:plan --sprint S-NN --type ... --goal \"...\" --apply; проверяется sprints:check. Типы элементов спринта ограничены allowed_item_types из sprint-types.json. Все элементы спринта обязаны иметь points (story points) — оценка кросс-эстимацией на планировании/рефайнменте.",
-  "sprints": []
+  "sprints": [
+    {
+      "id": "S-01",
+      "status": "planned",
+      "type": "feature",
+      "goal": "Закрыть оставшиеся дыры фабрики: live E2E тикета, авто-ветки/MR агентов, Plane bootstrap, IDEA-тикеты и R-07",
+      "capacity_sp": 2000,
+      "items": [
+        "PB-001",
+        "PB-002",
+        "PB-003",
+        "PB-004",
+        "PB-005"
+      ],
+      "updatedAt": "2026-12-27T00:36:07.412Z"
+    }
+  ]
 }

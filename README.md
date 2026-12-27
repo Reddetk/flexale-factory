@@ -133,7 +133,11 @@ make test            # unit-тесты (Node >= 22)
   `In Review`, close → `In Dev`, merge → `In QA`; webhook `/hooks/gitlab` поддерживается как
   fallback/для self-hosted GitLab. Live-проверка 2026-12-27: MR !1 open→In Review, close→In Dev;
   MR !2 open→In Review, merge→In QA на `T-0232` (`dispatch: manual`, без запуска агентов).
-  Агенты сами ветки/MR пока не создают (нужен отдельный шаг/команда).
+  Агенты сами ветки/MR: `src/gitlab-auto.mjs` + `config/factory.json → gitlabAutoMr: true` —
+  после pass шагов build и перехода companion в `In Review` диспетчер идемпотентно создаёт ветку
+  `T-NNNN-auto` из `main`, коммитит файлы из `mr_files` шапки тикета и открывает MR
+  (`gitlab:mr T-NNNN --apply`, `gitlab:merge --mr N --apply`); повторный запуск не плодит
+  коммиты/MR; live E2E T-0233 проверяет цепочку целиком.
 - `src/docs-sync.mjs`: `diff`-docs — `docs:publish [--apply] --home --ticket T-NNNN --adr ADR-NNNN`
   публикует/обновляет тикет (+план) и ADR в Plane Project Pages; `docs:check --live` проверяет
   Home и страницы для всех проектов из `state/projects` и mapping; `Dispatcher` при

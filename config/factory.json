@@ -52,5 +52,6 @@
   "visionPollMs": 60000,
   "visionAuto": true,
   "estimationPollMs": 120000,
-  "estimationAuto": true
+  "estimationAuto": true,
+  "gitlabAutoMr": true
 }

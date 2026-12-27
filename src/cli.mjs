@@ -16,6 +16,7 @@ import { pbrTick } from "./pbr.mjs";
 import { runCeremoniesTick, validateCeremonyArtifacts } from "./ceremonies-auto.mjs";
 import { visionTick, listDiagramSpecs, validateDiagramSpec } from "./vision.mjs";
 import { estimationTick } from "./estimation.mjs";
+import { ensureBranchAndMr, mergeMr, ticketMrFiles } from "./gitlab-auto.mjs";
 import { PlanePagesClient, planePagesConfigFromEnv } from "./plane-pages.mjs";
 import { validateBacklog, scoreItem, planSprint } from "./backlog.mjs";
 import { validateChangeRequests } from "./change-requests.mjs";
@@ -377,6 +378,65 @@ async function cmdVisionTick(flags) {
     return res.ok ? 0 : 1;
   } catch (e) {
     console.log(`[FAIL] vision:tick: ${e.message}`);
+    return 1;
+  }
+}
+
+async function cmdGitlabMr(positional, flags) {
+  const ticketId = String(positional[1] || flags.ticket || "").toUpperCase();
+  if (!/^T-\d{4}$/.test(ticketId)) {
+    console.log("[FAIL] нужен T-NNNN: gitlab:mr T-0233 [--apply] [--files a.md,b.md]");
+    return 1;
+  }
+  const { workspace } = await buildDispatcherContext(flags);
+  const tp = resolve(workspace, "team", "tickets", `${ticketId}.md`);
+  if (!existsSync(tp)) {
+    console.log(`[FAIL] нет тикета ${tp}`);
+    return 1;
+  }
+  const fm = parseFrontMatter(readFileSync(tp, "utf8")).fields;
+  const files = flags.files
+    ? String(flags.files).split(",").map((s) => s.trim()).filter(Boolean)
+    : ticketMrFiles(fm);
+  const branch = flags.branch ? String(flags.branch) : undefined;
+  if (flags.apply !== true) {
+    console.log(`[dry] gitlab:mr ${ticketId}: branch=${branch || `${ticketId}-auto`}, files=${files.join(", ") || "—"}, title=${fm.title || ""}`);
+    return 0;
+  }
+  try {
+    const mr = await ensureBranchAndMr({
+      ticketId,
+      workspace,
+      title: fm.title || "",
+      files,
+      branch,
+      description: [`Тикет ${ticketId}: ${fm.title || ""}`, fm.done_when ? `Критерий: ${fm.done_when}` : "", `Файлы: ${files.join(", ")}`].filter(Boolean).join("\n"),
+      log: (m) => console.log(m),
+    });
+    console.log(`[ok] gitlab:mr ${ticketId}: branch=${mr.branch}, MR !${mr.iid} ${mr.url}${mr.createdMr ? " (создан)" : " (существовал)"}, commits=${mr.commits}`);
+    return 0;
+  } catch (e) {
+    console.log(`[FAIL] gitlab:mr: ${e.message}`);
+    return 1;
+  }
+}
+
+async function cmdGitlabMerge(flags) {
+  const iid = Number(flags.mr);
+  if (!Number.isInteger(iid) || iid < 1) {
+    console.log("[FAIL] нужен --mr N");
+    return 1;
+  }
+  if (flags.apply !== true) {
+    console.log(`[dry] gitlab:merge MR !${iid} (добавь --apply)`);
+    return 0;
+  }
+  try {
+    const r = await mergeMr({ iid });
+    console.log(`[ok] gitlab:merge MR !${iid}: state=${r.state}${r.already ? " (уже)" : ""} ${r.url || ""}`);
+    return 0;
+  } catch (e) {
+    console.log(`[FAIL] gitlab:merge: ${e.message}`);
     return 1;
   }
 }
@@ -1141,6 +1201,8 @@ else if (cmd === "docs:publish") code = await cmdDocsPublish(flags);
 else if (cmd === "vision:tick") code = await cmdVisionTick(flags);
 else if (cmd === "vision:validate") code = cmdVisionValidate(flags);
 else if (cmd === "estimation:tick") code = await cmdEstimationTick(flags);
+else if (cmd === "gitlab:mr") code = await cmdGitlabMr(positional, flags);
+else if (cmd === "gitlab:merge") code = await cmdGitlabMerge(flags);
 else if (cmd === "pbr:tick") code = await cmdPbrTick(flags);
 else if (cmd === "ceremonies:run") code = await cmdCeremoniesRun(flags);
 else if (cmd === "ceremonies:artifacts") code = await cmdCeremoniesArtifacts(flags);

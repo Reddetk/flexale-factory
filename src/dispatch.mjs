@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { ensureBranchAndMr, ticketMrFiles } from "./gitlab-auto.mjs";
 
 export function parseFrontMatter(text) {
   const m = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
@@ -609,6 +610,31 @@ export class Dispatcher {
       }
       run.phases = run.phases || {};
       run.phases[phase] = { status: "done", at: new Date().toISOString() };
+      // Авто-ветка T-NNNN и MR после pass шагов build (только если в шапке тикета задан mr_files).
+      if (phase === "build" && this.factory.gitlabAutoMr !== false) {
+        try {
+          const tf = parseFrontMatter(readFileSync(join(this.workspace, ticketRel), "utf8")).fields;
+          const mrFiles = ticketMrFiles(tf);
+          if (!mrFiles.length) {
+            this.log(`[gitlab-auto] ${ticketId}: mr_files не заданы — ветка/MR не создаются`);
+          } else {
+            const mr = await ensureBranchAndMr({
+              ticketId,
+              workspace: this.workspace,
+              title: tf.title || "",
+              files: mrFiles,
+              description: [`Тикет ${ticketId}: ${tf.title || ""}`, tf.done_when ? `Критерий: ${tf.done_when}` : "", `Файлы: ${mrFiles.join(", ")}`, `План: ${tf.plan_ref || "—"}; evidence: state/runs/${ticketId}.json`].filter(Boolean).join("\n"),
+              env: process.env,
+              log: this.log,
+            });
+            run.gitlab = mr;
+            this.log(`[gitlab-auto] ${ticketId}: branch ${mr.branch}, MR !${mr.iid} ${mr.url}${mr.createdMr ? " (создан)" : " (существовал)"}`);
+          }
+        } catch (e) {
+          run.gitlabError = e.message;
+          this.log(`[gitlab-auto] ${ticketId}: ошибка ${e.message}`);
+        }
+      }
       this.writeRun(run);
       // Документация проекта: публикуем страницу тикета/плана в Plane Project Pages (если включено).
       if (this.factory.docsSync === true) {

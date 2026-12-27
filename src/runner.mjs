@@ -6,6 +6,7 @@ import { parseFrontMatter, phaseForState, setFrontMatterField } from "./dispatch
 import { teachCheck, readWorkplaceState } from "./hire.mjs";
 import { verifyGitlabToken, parseGitlabMrEvent, mrEventTransition, colleagueSlots, reviewPrompt } from "./gitlab.mjs";
 import { pollGitlab } from "./gitlab-poll.mjs";
+import { pbrTick } from "./pbr.mjs";
 
 // Авто-завершение Teach: как только слот написал SKILL.md >= minBytes, слот становится active (без ручного --apply).
 export function autoFinishTeach({ dispatcher, factory, apply = true, log = () => {} }) {
@@ -470,9 +471,12 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
   });
   const planePollMs = Number(factory.planePollMs || 300000);
   const gitlabPollMs = Number(factory.gitlabPollMs || 15000);
+  const pbrPollMs = Number(factory.pbrPollMs || 30000);
   let lastPlaneScan = Date.now();
   let lastGitlabPoll = 0;
+  let lastPbrTick = Date.now();
   let pollingGitlab = false;
+  let pbrBusy = false;
   const timer = setInterval(() => {
     if (dispatcher.planeBoard) {
       if (Date.now() - lastPlaneScan >= planePollMs) {
@@ -491,6 +495,15 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
         .catch((e) => log(`[gitlab-poll] error: ${e.message}`))
         .finally(() => {
           pollingGitlab = false;
+        });
+    }
+    if (factory.pbrAuto !== false && !pbrBusy && Date.now() - lastPbrTick >= pbrPollMs) {
+      lastPbrTick = Date.now();
+      pbrBusy = true;
+      pbrTick({ dispatcher, apply: true, log })
+        .catch((e) => log(`[pbr] error: ${e.message}`))
+        .finally(() => {
+          pbrBusy = false;
         });
     }
   }, intervalMs);

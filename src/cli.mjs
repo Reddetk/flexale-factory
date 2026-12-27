@@ -12,6 +12,7 @@ import { validateCriteria } from "./criteria.mjs";
 import { validateAdrs } from "./adr.mjs";
 import { validateDocsConfig, validateProjectDocs } from "./docs.mjs";
 import { publishDocs, renderHomeDoc } from "./docs-sync.mjs";
+import { pbrTick } from "./pbr.mjs";
 import { PlanePagesClient, planePagesConfigFromEnv } from "./plane-pages.mjs";
 import { validateBacklog, scoreItem, planSprint } from "./backlog.mjs";
 import { validateChangeRequests } from "./change-requests.mjs";
@@ -318,6 +319,26 @@ function cmdAdrsCheck(flags) {
   );
   for (const e of res.errors) console.log(`[FAIL] ${e}`);
   return res.ok ? 0 : 1;
+}
+
+async function cmdPbrTick(flags) {
+  const { dispatcher } = await buildDispatcherContext(flags);
+  const log = (m) => console.log(m);
+  try {
+    const res = await pbrTick({
+      dispatcher,
+      backlogPath: flags.backlog ? resolve(String(flags.backlog)) : undefined,
+      refinementPath: flags.refinement ? resolve(String(flags.refinement)) : undefined,
+      statePath: flags["pbr-state"] ? resolve(String(flags["pbr-state"])) : undefined,
+      apply: flags.apply === true,
+      log,
+    });
+    console.log(`[${res.ok ? "ok" : "FAIL"}] PBR tick: items=${res.items}, processed=${res.processed}, updated=${res.updated}, skipped=${res.skipped}`);
+    return res.ok ? 0 : 1;
+  } catch (e) {
+    console.log(`[FAIL] pbr:tick: ${e.message}`);
+    return 1;
+  }
 }
 
 async function cmdDocsPublish(flags) {
@@ -1035,6 +1056,7 @@ else if (cmd === "criteria:check") code = cmdCriteriaCheck(flags);
 else if (cmd === "adrs:check") code = cmdAdrsCheck(flags);
 else if (cmd === "docs:check") code = await cmdDocsCheck(flags);
 else if (cmd === "docs:publish") code = await cmdDocsPublish(flags);
+else if (cmd === "pbr:tick") code = await cmdPbrTick(flags);
 else if (cmd === "backlog:check") code = cmdBacklogCheck(flags);
 else if (cmd === "backlog:list") code = cmdBacklogList(flags);
 else if (cmd === "backlog:plan") code = cmdBacklogPlan(flags);

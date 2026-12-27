@@ -109,9 +109,14 @@ make test            # unit-тесты (Node >= 22)
   `config/adrs.json`, `adrs:check`; `team/adr/ADR-NNNN.md`; статусы
   `Proposed|Accepted|Rejected|Superseded`; `supersedes`/`superseded_by`; DoR R-07. Модель —
   `docs/ARCHITECTS-ADR.md`.
-- `config/refinement.json`, `src/refinement.mjs` — **PBR (Product Backlog Refinement)** в Kanban:
+- `config/refinement.json`, `src/refinement.mjs`, `src/pbr.mjs` — **PBR (Product Backlog Refinement)** в Kanban:
   `New → Refining (BA) → Review (SA + architect) → Ready (PM, DoR)` (+ `Blocked`);
-  `refinement:check`, `refinement:board`.
+  `refinement:check`, `refinement:board`, **`pbr:tick --apply`** (`pbrAuto: true`, `pbrPollMs: 30000` в `serve`):
+  сканирует `config/backlog.json`, будит ответственные active-слоты по колонкам (`New` → researcher,
+  `Refining` → BA, `Review` → SA + architect, `Ready` → PM), шлёт `FACTORY-TICKET stage:pbr`,
+  принимает JSON-решение, валидирует переход через `refinement.json` и обновляет backlog;
+  `state/pbr.json` хранит обработанные сигнатуры. Live 2026-12-27 на тестовом `PB-902`:
+  BA `Refining → Review`, SA+architect `Review → Ready`, PM `Ready → Refining` (все ответы JSON).
 - `config/sprint-types.json`, `config/sprints.json`, `config/ceremonies.json`,
   `config/change-requests.json`, `config/epics.json`, `config/backlog.json` + `src/`-валидаторы —
   типы спринтов `feature|maintenance|hybrid`, церемонии, change request, эпик-матрица, Product

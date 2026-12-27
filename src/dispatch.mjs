@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ensureBranchAndMr, ticketMrFiles } from "./gitlab-auto.mjs";
+import { checkR07 } from "./r07.mjs";
 
 export function parseFrontMatter(text) {
   const m = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
@@ -117,10 +118,13 @@ export function verdictsIn(planText) {
   });
 }
 
-export function runGateCmd(workspace, ticketRel, stage) {
+export function runGateCmd(workspace, ticketRel, stage, root = null) {
+  const env = { ...process.env };
+  if (root) env.FACTORY_ADRS_FILE = resolve(root, "config", "adrs.json");
   const r = spawnSync("python", ["tools/protocol_gate.py", ticketRel, "--stage", stage], {
     cwd: workspace,
     encoding: "utf8",
+    env,
   });
   return { ok: r.status === 0, output: `${r.stdout || ""}${r.stderr || ""}`.trim() };
 }
@@ -164,7 +168,7 @@ export class Dispatcher {
     this.boards = boards;
     this.planeBoard = planeBoard;
     this.client = client;
-    this.gate = gate;
+    this.gate = (ws, tr, st) => gate(ws, tr, st, this.root);
     this.sleep = sleep;
     this.log = log;
   }
@@ -583,6 +587,8 @@ export class Dispatcher {
     // локальный файл тикета — зеркало состояния Plane (нужен гейтам/линтеру)
     if (this.ticketState(ticketId) !== initialState) this.setTicketState(ticketId, initialState);
     try {
+      const r07 = checkR07({ workspace: this.workspace, ticketRel, adrsPath: join(this.root, "config", "adrs.json") });
+      if (!r07.ok) throw new Error(r07.errors.join("; "));
       if (phase === "plan") await this.phasePlan(ticketId, ticketRel);
       else if (phase === "execute") await this.phaseExecute(ticketId, ticketRel);
       else if (phase === "build") {

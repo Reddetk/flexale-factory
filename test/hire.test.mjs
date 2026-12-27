@@ -132,6 +132,45 @@ test("hireSlot apply creates session, instructions, Teach prompt and state; seco
   }
 });
 
+test("hireSlot recreates session when live model differs from resolved (stale forbidden model)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-hire-model-"));
+  try {
+    const client = new FakeClient();
+    const args = {
+      slot,
+      resolved,
+      workspace: dir,
+      root: dir,
+      client,
+      config,
+      knownMcp: ["goca"],
+      globalDenyRules: [],
+      apply: true,
+      teach: false,
+    };
+    const r1 = await hireSlot(args);
+    assert.equal(r1.action, "hired");
+    assert.equal(client.created.length, 1);
+    // подменяем модель живой сессии на запрещённую (как у dod-agent)
+    client.sessions.get("ses_test1").model = { providerID: "openrouter", id: "anthropic/claude-sonnet-5.6" };
+    client.archived = [];
+    client.updateSession = async (id, patch) => client.archived.push({ id, patch });
+    const r2 = await hireSlot(args);
+    assert.equal(r2.action, "hired");
+    assert.equal(client.created.length, 2);
+    assert.notEqual(r2.sessionID, "ses_test1");
+    assert.deepEqual(client.archived[0], { id: "ses_test1", patch: { archived: true } });
+    assert.equal(client.created[1].input.model.providerID, "opencode-go");
+    assert.equal(client.created[1].input.model.id, "deepseek-v4.1-flash");
+    const st = readWorkplaceState(join(dir, "state"), slot.id);
+    assert.equal(st.sessionID, r2.sessionID);
+    assert.equal(st.model, "opencode-go/deepseek-v4.1-flash");
+    assert.equal(st.status, "initialized");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("autoFinishTeach activates slot automatically once SKILL.md exists", () => {
   const dir = mkdtempSync(join(tmpdir(), "factory-autoteach-"));
   try {

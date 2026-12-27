@@ -60,7 +60,14 @@ WIP 2; фрейм `team/frames/architect.md`; MCP `drawio`, `open-notebook`, `br
 Гейты (процесс зафиксирован; автоматическая проверка структуры реестра — `adrs:check` в `make check`):
 - DoR R-07 (`config/criteria/dor.json`): архитектурно значимый элемент проверен architect;
   при триггере есть `Accepted` ADR, указанный в тикете/плане, принципы не нарушены.
-  Enforcement R-07 в `protocol_gate.py`/диспетчере — следующий шаг интеграции.
+  **Enforcement R-07 реализован**: `src/r07.mjs` (`checkR07`) в `Dispatcher.runPhase` блокирует
+  фазу до вызова агентов (run → `blocked`), и `tools/protocol_gate.py` (`_r07_errors`) проверяет
+  стадии `dor` и `plan`; триггеры — `arch_triggers`/`arch_required`/`adr_required` или ключевые
+  слова в title/scope/done_when/теле тикета (`новый модуль`, `api-contract`, `миграция`, `auth`,
+  `security`, `ПДн`, `инфраструктура`, `deploy`, `bootstrap`, `NFR`, `SLA`); ссылка — `adr: ADR-NNNN`
+  в шапке или `ADR-NNNN` в тикете/плане; реестр — `config/adrs.json` (или `FACTORY_ADRS_FILE`).
+  Live 2026-12-27: `protocol_gate.py --self-test` 10/10 (Accepted пропускает, без ADR/Proposed —
+  R-07 fail), `T-0233` dor/plan/done — ok; unit `test/r07.test.mjs` (включая блокировку фазы).
 - Sprint: при обнаружении архитектурного отклонения тикет → `Blocked` + новый ADR-тикет Kanban;
   после `Accepted` возврат в работу. Для live GitLab целевое правило: архитектурно значимые MR
   (auth/security/migration/api-contract/infra) требуют approve `architect-review` в дополнение к DoD.

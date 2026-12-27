@@ -157,7 +157,10 @@ export async function hireSlot({ slot, resolved, workspace, root, client, config
 
   if (existing?.sessionID) {
     const alive = await client.getSession(existing.sessionID);
-    if (alive) {
+    const aliveModel = alive?.model || {};
+    const modelMatches = aliveModel.providerID === resolved.providerID && aliveModel.id === resolved.id;
+    const agentMatches = !alive?.agent || alive.agent === agent;
+    if (alive && modelMatches && agentMatches) {
       for (const [key, value] of Object.entries(buildInstructions(slot))) {
         await client.putInstruction(existing.sessionID, key, value);
       }
@@ -166,6 +169,14 @@ export async function hireSlot({ slot, resolved, workspace, root, client, config
         writeWorkplaceState(stateDir, { ...existing, animal, title, board: slot.board, updatedAt: now });
       }
       return { action: "keep", slot: slot.id, sessionID: existing.sessionID, status: existing.status, animal, title };
+    }
+    if (alive && typeof client.updateSession === "function") {
+      // Сессия привязана к запрещённой/старой модели или другому агенту — архивируем и создаём заново.
+      try {
+        await client.updateSession(existing.sessionID, { archived: true });
+      } catch {
+        /* архив не критичен */
+      }
     }
   }
 

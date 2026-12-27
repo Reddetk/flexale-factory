@@ -180,6 +180,13 @@ make test            # unit-тесты (Node >= 22)
   `config/adrs.json` — ADR-0001/0002/0003 Accepted (+ документы в `team/adr/`, ADR-0002/0003
   опубликованы в Plane Project Pages live), `config/change-requests.json` — CR-001..003 proposed.
   PBR-автодиспетчер не будит элементы `in_sprint`/`done` (75 тестов).
+- **DoD-агент live**: `hireSlot` теперь сверяет модель/агента живой сессии с разрешённой и
+  пересоздаёт сессию при расхождении (старая архивируется); `staff:ensure --only dod-agent --apply`
+  пересоздал `dod-agent-dod-criteria` на `opencode-go/deepseek-v4.1-flash`, живой DoD-ответ в
+  промпте accept получен (38 с, JSON `verdict:fail` advisory по T-0233: ветка/MR не в workspace git).
+- **Enforcement R-07** (`src/r07.mjs`, `Dispatcher.runPhase`, `tools/protocol_gate.py` стадии
+  dor/plan, `FACTORY_ADRS_FILE`): архитектурный триггер без Accepted ADR блокирует фазу (`run.blocked`)
+  и гейт; ссылка `ADR-NNNN` в шапке/тикете/плане; self-test 10/10 + `test/r07.test.mjs` (83 теста).
 - `src/pbr.mjs` — **PBR-автодиспетчер** (`pbrAuto` в `serve`, `pbr:tick`): будит New/Refining/Review/Ready
   ответственные слоты (researcher/BA/SA+architect/PM), применяет JSON-решение с валидацией
   `refinement.json`; live на тестовом PB-902: `Refining→Review→Ready→Refining`.

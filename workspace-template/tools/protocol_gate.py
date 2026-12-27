@@ -181,6 +181,61 @@ def _criteria_errors(kind: str) -> list[str]:
     return errs
 
 
+R07_TRIGGER_RE = re.compile(
+    r"(?:нов\w*\s+модул|new\s+module|контракт\w*\s+api|api[-\s]?contract|смен\w*\s+хранилищ|хранилищ\w*|"
+    r"схем\w*\s+данных|миграц\w*|migration|аутентификац\w*|(?<![-\w])auth(?![-\w])|безопасност\w*|"
+    r"(?<![-\w])security(?![-\w])|\bпдн\b|персональн\w*\s+данн|инфраструктур\w*|(?<![-\w])infra(?![-\w])|"
+    r"(?<![-\w])deploy(?![-\w])|разв[её]рт\w*|(?<![-\w])bootstrap(?![-\w])|(?<![-\w])nfr(?![-\w])|"
+    r"(?<![-\w])sla(?![-\w])|отклонени\w*\s+от\s+принцип)",
+    re.I,
+)
+
+
+def _r07_errors(fields: dict, body: str, plan_text: str) -> list[str]:
+    """R-07: архитектурный триггер требует Accepted ADR со ссылкой в тикете/плане."""
+    if str(fields.get("type") or "").lower() == "adr":
+        return []
+    reasons = []
+    raw_triggers = fields.get("arch_triggers") or fields.get("arch_trigger")
+    if isinstance(raw_triggers, list) and raw_triggers:
+        reasons.append("arch_triggers=" + ",".join(map(str, raw_triggers)))
+    elif isinstance(raw_triggers, str) and raw_triggers.strip() and raw_triggers.strip() != "[]":
+        reasons.append(f"arch_triggers={raw_triggers}")
+    for key in ("arch_required", "adr_required", "architecture", "r07_required"):
+        val = fields.get(key)
+        if val is True or str(val or "").strip().lower() in {"true", "yes", "1", "да"}:
+            reasons.append(f"{key}=true")
+    hay = "\n".join(str(x) for x in [fields.get("title"), fields.get("scope"), fields.get("done_when"), body] if x)
+    m = R07_TRIGGER_RE.search(hay)
+    if m:
+        reasons.append(f"совпадение «{m.group(0)}»")
+    if not reasons:
+        return []
+    env_path = os.environ.get("FACTORY_ADRS_FILE")
+    candidates = []
+    if env_path:
+        candidates.append(Path(env_path))
+    candidates += [Path("config/adrs.json"), Path("../flexale-factory/config/adrs.json")]
+    reg_path = next((p for p in candidates if p.is_file()), None)
+    ticket_text = body + "\n" + plan_text + "\n" + " ".join(str(v) for v in fields.values())
+    refs = sorted(set(re.findall(r"ADR-\d{4}", ticket_text)))
+    if not reg_path:
+        return ["R-07: не найден реестр ADR (config/adrs.json / FACTORY_ADRS_FILE)"]
+    try:
+        data = json.loads(reg_path.read_text(encoding="utf-8-sig"))
+    except Exception as e:
+        return [f"R-07: битый реестр ADR {reg_path}: {e}"]
+    entries = {str(a.get("id")): a for a in (data.get("adrs") or []) if isinstance(a, dict)}
+    accepted = [r for r in refs if entries.get(r, {}).get("status") == "Accepted"]
+    if accepted:
+        return []
+    detail = " (" + ", ".join(f"{r}={entries.get(r, {}).get('status', 'не найден')}" for r in refs) + ")" if refs else ""
+    return [
+        "R-07: архитектурный триггер (" + "; ".join(reasons) + "), нужен Accepted ADR: "
+        "добавь поле adr: ADR-NNNN в шапку тикета или ссылку ADR-NNNN в тикете/плане" + detail
+    ]
+
+
 def check(ticket_path: str | Path) -> dict[str, list[str] | None]:
     """Пустой список — этап пройден, список ошибок — провал, None — заблокирован."""
     out: dict[str, list[str] | None] = {s: None for s in STAGES}
@@ -222,6 +277,7 @@ def check(ticket_path: str | Path) -> dict[str, list[str] | None]:
                 errs.append(f"шаг {cells[0] if cells else i}: пустые Task/Action/Result")
         if _sec(text, 3).strip():
             errs += _critique_errors(_sec(text, 3))
+        errs += _r07_errors(tfm, _body, text)
     out["dor"] = errs
     if errs:
         return out
@@ -231,6 +287,7 @@ def check(ticket_path: str | Path) -> dict[str, list[str] | None]:
     step_nums = [int(c[0]) for c in _plan_rows(sec2)]
     verdicts = _verdicts(text)
     e += _verdict_errors(verdicts, "plan", author)
+    e += _r07_errors(tfm, _body, text)
     out["plan"] = e
     if e:
         return out
@@ -374,6 +431,23 @@ critique: pass
 
             r = run()
             assert all(r[s] == [] for s in STAGES), r
+            cases += 1
+
+            # R-07: архитектурный триггер требует Accepted ADR со ссылкой в тикете
+            (Path("config")).mkdir(exist_ok=True)
+            Path("config/adrs.json").write_text(
+                '{"adrs":[{"id":"ADR-9001","status":"Accepted"},{"id":"ADR-9002","status":"Proposed"}]}',
+                encoding="utf-8",
+            )
+            arch_ticket = ticket.replace("type: task", "type: task\narch_triggers: new-module\nadr: ADR-9001")
+            r = run(t=arch_ticket)
+            assert all(r[s] == [] for s in STAGES), r
+            cases += 1
+            r = run(t=arch_ticket.replace("adr: ADR-9001", ""))
+            assert r["dor"] and any("R-07" in x for x in r["dor"]), r
+            cases += 1
+            r = run(t=arch_ticket.replace("adr: ADR-9001", "adr: ADR-9002"))
+            assert r["dor"] and any("R-07" in x for x in r["dor"]), r
             cases += 1
 
             r = run(p=plan.replace('"stage":"plan","verdict":"pass","verifier_model":"opencode-go/iceman-contributor-free"',

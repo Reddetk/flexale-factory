@@ -238,6 +238,8 @@ export function materializePlaneTicket({ workspace, planeBoard, issue }) {
   const doneWhen = meta.done_when || "gate done: evidence, reviewed_by != author, verifier pass (DoD)";
   const sprint = meta.sprint || "";
   const mrFiles = meta.mr_files || "";
+  const formalVerify = meta.formal_verify || "";
+  const formalModel = meta.formal_model || "";
   const text = [
     "---",
     `ticket: ${ticketId}`,
@@ -251,6 +253,8 @@ export function materializePlaneTicket({ workspace, planeBoard, issue }) {
     "dispatch: auto",
     ...(sprint ? [`sprint: ${sprint}`] : []),
     ...(mrFiles ? [`mr_files: "${mrFiles.replace(/"/g, '\\"')}"`] : []),
+    ...(formalVerify ? [`formal_verify: ${formalVerify.replace(/"/g, '\\"')}`] : []),
+    ...(formalModel ? [`formal_model: "${formalModel.replace(/"/g, '\\"')}"`] : []),
     `priority: ${priority}`,
     `created: ${new Date().toISOString().slice(0, 10)}`,
     `done_when: "${doneWhen.replace(/"/g, '\\"')}"`,
@@ -289,7 +293,7 @@ export function planeEventToDispatch(payload, factory, headers = {}) {
   let phase = null;
   const lowerKeys = Object.keys(map).map((k) => [k.toLowerCase(), map[k]]);
   for (const s of strings) {
-    if (["plan", "execute", "accept", "close"].includes(s)) {
+    if (["plan", "execute", "prove", "accept", "close"].includes(s)) {
       phase = s;
       break;
     }

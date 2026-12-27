@@ -29,6 +29,7 @@ import { PlaneBoard } from "./plane-board.mjs";
 import { initProject } from "./project-init.mjs";
 import { initWorkspace, checkWorkspace } from "./workspace.mjs";
 import { Dispatcher, phaseForState, parseFrontMatter } from "./dispatch.mjs";
+import { loadFormalConfig, runFormalCheck, validateFormalConfig } from "./formal.mjs";
 import { ingestInbox, tickOnce, startServer } from "./runner.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -1147,6 +1148,42 @@ async function cmdPlaneBootstrap(flags) {
   return 0;
 }
 
+async function cmdFormalCheck(positional, flags) {
+  const ticketId = flags.ticket || positional[1];
+  if (!ticketId) {
+    console.log("usage: formal:check --ticket T-NNNN [--workspace path] [--no-write]");
+    return 2;
+  }
+  const factory = loadJsonFile(resolve(flags.factory || join(ROOT, "config", "factory.json")));
+  const workspace = resolve(ROOT, flags.workspace || process.env.FACTORY_WORKSPACE || factory.workspace);
+  const tpath = join(workspace, "team", "tickets", `${ticketId}.md`);
+  if (!existsSync(tpath)) {
+    console.log(`[FAIL] нет тикета ${tpath}`);
+    return 1;
+  }
+  const fields = parseFrontMatter(readFileSync(tpath, "utf8")).fields;
+  const cfg = loadFormalConfig(ROOT);
+  const r = runFormalCheck({
+    root: ROOT,
+    workspace,
+    ticketId,
+    fields,
+    config: cfg,
+    write: !flags["no-write"],
+    log: (m) => console.log(m),
+  });
+  if (!r.required) {
+    console.log(`[ok] formal: ${ticketId} не требует ${cfg.ticketField} — пропуск`);
+    return 0;
+  }
+  if (!r.ok) {
+    console.log(`[FAIL] formal: ${ticketId} ${r.verdict}: ${r.error || "проверка не пройдена"}`);
+    return 1;
+  }
+  console.log(`[ok] formal: ${ticketId} ${r.backend} PASS (${r.checks.length} проверок, ${r.durationMs} мс${r.ledger ? `, ${r.ledger}` : ""})`);
+  return 0;
+}
+
 async function cmdDispatch(flags) {
   if (!flags.ticket) {
     console.log("[FAIL] нужен --ticket T-NNNN");
@@ -1245,6 +1282,7 @@ else if (cmd === "staff:ensure") code = await cmdStaffEnsure(flags);
 else if (cmd === "teach:check") code = await cmdTeachCheck(flags);
 else if (cmd === "ingest") code = await cmdIngest(flags);
 else if (cmd === "dispatch") code = await cmdDispatch(flags);
+else if (cmd === "formal:check") code = await cmdFormalCheck(positional, flags);
 else if (cmd === "serve") code = await cmdServe(flags);
 else if (cmd === "check") {
   code = cmdModelsCheck(flags);
@@ -1259,9 +1297,13 @@ else if (cmd === "check") {
   const ce = cmdCeremoniesCheck(flags);
   const rf = cmdRefinementCheck(flags);
   const vv = cmdVisionValidate(flags);
-  code = code || w || b || e || c || dc || bl || cr || sp || ce || rf || vv;
+  const fcfg = loadFormalConfig(ROOT);
+  const ferrs = validateFormalConfig(fcfg);
+  console.log(ferrs.length ? `[FAIL] formal: ${ferrs.join("; ")}` : `[ok] formal: backend=${fcfg.backend} ticketField=${fcfg.ticketField} modelRoot=${fcfg.modelRoot}`);
+  const fm = ferrs.length ? 1 : 0;
+  code = code || w || b || e || c || dc || bl || cr || sp || ce || rf || vv || fm;
 } else {
-  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | adrs:check | epics:check | backlog:check | backlog:list | backlog:plan | change-requests:check | sprints:check | ceremonies:check | refinement:check | refinement:board | plane:status | plane:bootstrap | project:init | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
+  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | adrs:check | epics:check | backlog:check | backlog:list | backlog:plan | change-requests:check | sprints:check | ceremonies:check | refinement:check | refinement:board | plane:status | plane:bootstrap | project:init | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | formal:check | serve");
   code = 2;
 }
 if (code !== null && code !== undefined) process.exit(code);

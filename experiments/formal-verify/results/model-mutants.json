@@ -1,0 +1,73 @@
+{
+  "createdAt": "2026-12-27T21:46:28.033Z",
+  "model": "experiments/formal-verify/model/TicketLifecycle.model",
+  "total": 5,
+  "caught": 5,
+  "results": [
+    {
+      "id": "baseline-valid",
+      "description": "Исходная модель должна пройти TLC",
+      "changed": true,
+      "exitCode": 0,
+      "verdict": "pass",
+      "expected": "pass",
+      "ok": true,
+      "output": "PASS: TLC explored all 431 distinct reachable states (2948 generated, depth 9) and found no violation. This holds for the configuration's constants and constraints only.\n\n$ java -XX:+UseParallelGC -Dstdout.encoding=UTF-8 '-Djava.io.tmpdir=C:\\Users\\stimy\\AppData\\Local\\Temp\\pdd-kit-tlc-IbPft0' -cp 'C:\\Users\\stimy\\.pdd-kit\\tools\\tla2tools\\1.7.4\\tla2tools.jar' tlc2.TLC -cleanup -metadir 'C:\\Users\\stim"
+    },
+    {
+      "id": "remove-build-gate",
+      "description": "BuildPass разрешён без gates[\"build\"]",
+      "changed": true,
+      "durationMs": 2634,
+      "exitCode": 1,
+      "verdict": "counterexample",
+      "expected": "counterexample",
+      "ok": true,
+      "output": "COUNTEREXAMPLE: invariant InvGates is violated, by this trace:\n  1. Initial predicate: state = \"To Do\", gates = [build |-> FALSE, merge |-> FALSE, accept |-> FALSE], arch = FALSE, prev = \"To Do\", adr = FALSE, actor = \"worker\"\n  2. Next (line 127, col 3 to line 139, col 26 of module TicketLifecycle): state = \"In Dev\", gates = [build |-> FALSE, merge |-> FALSE, accept |-> FALSE], arch = FALSE, prev = \"To Do\", adr = FALSE, actor = \"companion\"\n  3. Next (line 127, col 3 to line 139, col 26 of module"
+    },
+    {
+      "id": "remove-merge-gate",
+      "description": "MergePass разрешён без gates[\"merge\"]",
+      "changed": true,
+      "durationMs": 2641,
+      "exitCode": 1,
+      "verdict": "counterexample",
+      "expected": "counterexample",
+      "ok": true,
+      "output": "COUNTEREXAMPLE: invariant InvGates is violated, by this trace:\n  1. Initial predicate: state = \"To Do\", gates = [build |-> FALSE, merge |-> FALSE, accept |-> FALSE], arch = FALSE, prev = \"To Do\", adr = FALSE, actor = \"worker\"\n  2. Next (line 127, col 3 to line 139, col 26 of module TicketLifecycle): state = \"In Dev\", gates = [build |-> FALSE, merge |-> FALSE, accept |-> FALSE], arch = FALSE, prev = \"To Do\", adr = FALSE, actor = \"companion\"\n  3. Next (line 127, col 3 to line 139, col 26 of module"
+    },
+    {
+      "id": "remove-accept-gate",
+      "description": "AcceptPass разрешён без gates[\"accept\"]",
+      "changed": true,
+      "durationMs": 2597,
+      "exitCode": 1,
+      "verdict": "counterexample",
+      "expected": "counterexample",
+      "ok": true,
+      "output": "COUNTEREXAMPLE: invariant InvGates is violated, by this trace:\n  1. Initial predicate: state = \"To Do\", gates = [build |-> FALSE, merge |-> FALSE, accept |-> FALSE], arch = FALSE, prev = \"To Do\", adr = FALSE, actor = \"worker\"\n  2. Next (line 127, col 3 to line 139, col 26 of module TicketLifecycle): state = \"Blocked\", gates = [build |-> FALSE, merge |-> FALSE, accept |-> FALSE], arch = FALSE, prev = \"To Do\", adr = FALSE, actor = \"companion\"\n  3. Next (line 127, col 3 to line 139, col 26 of modul"
+    },
+    {
+      "id": "remove-adr-guard",
+      "description": "BuildPass не проверяет (~arch \\/ adr)",
+      "changed": true,
+      "durationMs": 2704,
+      "exitCode": 1,
+      "verdict": "counterexample",
+      "expected": "counterexample",
+      "ok": true,
+      "output": "COUNTEREXAMPLE: invariant InvArch is violated, by this trace:\n  1. Initial predicate: state = \"To Do\", gates = [build |-> FALSE, merge |-> FALSE, accept |-> FALSE], arch = TRUE, prev = \"To Do\", adr = FALSE, actor = \"worker\"\n  2. Next (line 128, col 3 to line 140, col 26 of module TicketLifecycle): state = \"In Dev\", gates = [build |-> FALSE, merge |-> FALSE, accept |-> FALSE], arch = TRUE, prev = \"To Do\", adr = FALSE, actor = \"companion\"\n  3. Next (line 128, col 3 to line 140, col 26 of module Ti"
+    },
+    {
+      "id": "worker-moves-start",
+      "description": "Start двигает To Do -> In Dev от имени worker",
+      "changed": true,
+      "durationMs": 2487,
+      "exitCode": 1,
+      "verdict": "counterexample",
+      "expected": "counterexample",
+      "ok": true,
+      "output": "COUNTEREXAMPLE: invariant InvWorkerGuard is violated, by this trace:\n  1. Initial predicate: state = \"To Do\", gates = [build |-> FALSE, merge |-> FALSE, accept |-> FALSE], arch = FALSE, prev = \"To Do\", adr = FALSE, actor = \"worker\"\n  2. Next (line 128, col 3 to line 140, col 26 of module TicketLifecycle): state = \"In Dev\", gates = [build |-> FALSE, merge |-> FALSE, accept |-> FALSE], arch = FALSE, prev = \"To Do\", adr = FALSE, actor = \"worker\"\n\n$ java -XX:+UseParallelGC -Dstdout.encoding=UTF-8 '-"
+    }
+  ]
+}

@@ -3,6 +3,24 @@
 > Подробное описание возможностей, модулей и команд. Для первого знакомства начните с [README](../README.md).
 > Актуальные проверки: `make check` и `make test`; состояние живого контура — `make status`.
 
+## Формальная верификация (formal-verify, PDD Kit)
+
+- `config/formal.json` — opt-in гейт: включается полем `formal_verify: tla` в шапке тикета;
+  backend `tla`, команда `pdd-kit`, модели в `team/formal/<ticketId>/`, таймаут 300 с.
+- `src/formal.mjs` — `requestedFormalBackend`, `discoverFormalSpecs`, `runFormalCheck`,
+  `parseFormalVerdict`, `validateFormalConfig`; запускает `pdd-kit tool tla tlc`,
+  пишет ledger `state/formal/<ticketId>.json`, различает `PASS / COUNTEREXAMPLE / UNCHECKED / ERROR /
+  missing-spec / disabled`.
+- `Dispatcher`: `runFormalGate` после `phaseExecute` в `build`, повторно в `accept` (если нет PASS),
+  отдельная фаза `prove`, evidence в `FACTORY-DOD`; провал блокирует `build` (state не двигается)
+  или возвращает `accept` в rework; при rework `run.formal` очищается. Промпт `plan` требует
+  TLA+-модель для `formal_verify`-тикетов. `materializePlaneTicket` переносит `formal_verify` и
+  `formal_model` из описания Plane.
+- CLI: `formal:check --ticket T-NNNN [--workspace ...] [--no-write]`, `make formal-check T=...`.
+- Live: PDD Kit 0.0.20 + TLA Tools 1.7.4; TLC `PASS` (431 состояние, 2948 generated, depth 9);
+  mutation benchmark — 5/5 дефектов модели пойманы `COUNTEREXAMPLE`; пилот 3×2 — см.
+  `docs/FORMAL-VERIFY.md` и `experiments/formal-verify/RESULTS.md`.
+
 ## Что уже есть
 
 - `config/models.json` — **фасад моделей**: алиасы `llm:<tier>:<caps>` и пользовательские имена,
@@ -117,7 +135,7 @@
   `planned_points: 81`, 5 элементов), артефакт `state/planning/S-01.json/.md`;
   `config/adrs.json` — ADR-0001/0002/0003 Accepted (+ документы в `team/adr/`, ADR-0002/0003
   опубликованы в Plane Project Pages live), `config/change-requests.json` — CR-001..003 proposed.
-  PBR-автодиспетчер не будит элементы `in_sprint`/`done` (97 тестов).
+  PBR-автодиспетчер не будит элементы `in_sprint`/`done` (102 теста).
 - **DoD-агент live + GitLab evidence**: `hireSlot` теперь сверяет модель/агента живой сессии с разрешённой и
   пересоздаёт сессию при расхождении (старая архивируется); `staff:ensure --only dod-agent --apply`
   пересоздал `dod-agent-dod-criteria` на `opencode-go/deepseek-v4.1-flash`. В `phaseAccept`
@@ -127,7 +145,7 @@
   (ранее по T-0233 был advisory fail из-за расхождения репозиториев).
 - **Enforcement R-07** (`src/r07.mjs`, `Dispatcher.runPhase`, `tools/protocol_gate.py` стадии
   dor/plan, `FACTORY_ADRS_FILE`): архитектурный триггер без Accepted ADR блокирует фазу (`run.blocked`)
-  и гейт; ссылка `ADR-NNNN` в шапке/тикете/плане; self-test 10/10 + `test/r07.test.mjs` (97 тестов).
+  и гейт; ссылка `ADR-NNNN` в шапке/тикете/плане; self-test 10/10 + `test/r07.test.mjs` (102 теста).
 - **`src/staff-auto.mjs` → автономный найм/активация + реальный авто-Teach**: `ensureStaff`
   вызывается автоматически из `serve` на старте и по таймеру (`staffAuto: true`, `staffPollMs: 300000`)
   и из `project:init --apply`: нанимает отсутствующие слоты, пересоздаёт сессии с неверной
@@ -171,7 +189,7 @@
   `plane:bootstrap --apply` + `plane:status`; `importTickets` не импортирует тикет, уже
   принадлежащий другому Plane-проекту (IDEA). Live 2026-12-27: повторный запуск —
   `webhook=8be59823… (обновлён)`, `plane:bootstrap создано 0, пропущено 219`, `plane:status ok`
-  (`issues=218`); 97 unit-тестов (включая fake `setup.sh start` и миграцию `.env`).
+  (`issues=218`); 102 unit-теста (включая fake `setup.sh start` и миграцию `.env`).
 - `src/pbr.mjs` — **PBR-автодиспетчер** (`pbrAuto` в `serve`, `pbr:tick`): будит New/Refining/Review/Ready
   ответственные слоты (researcher/BA/SA+architect/PM), применяет JSON-решение с валидацией
   `refinement.json`; live на тестовом PB-902: `Refining→Review→Ready→Refining`.

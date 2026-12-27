@@ -1,0 +1,308 @@
+{
+  "createdAt": "2026-12-27T21:43:21.107Z",
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "runs": 3,
+  "arms": [
+    "baseline",
+    "pdd"
+  ],
+  "results": [
+    {
+      "arm": "baseline",
+      "run": 1,
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "sessionID": "ses_d468c8c0bffeJjQZB2RJBkQOkF",
+      "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-baseline-8qWRN3",
+      "error": null,
+      "durationMs": 10400,
+      "reply": "Создал `ticket-transition.mjs` с `attemptTransition`: проверка актора `companion`, таблицы переходов, `gatePassed` и `adrAccepted` при `archTriggered`. Синтаксис проверен, быстрый самотест прошёл.\n\nНе проверял обработку невалидных типов аргументов (например, `from` не строка) — по правилам она просто даёт отказ.",
+      "usage": {
+        "input": 23963,
+        "output": 819,
+        "reasoning": 33,
+        "cost": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "messageCount": 6,
+      "candidate": "const TRANSITIONS = {\n  \"To Do\": [\"In Dev\", \"Blocked\"],\n  \"In Dev\": [\"In Review\", \"Blocked\"],\n  \"In Review\": [\"In QA\", \"In Dev\", \"Blocked\"],\n  \"In QA\": [\"Done\", \"In Dev\", \"Blocked\"],\n  \"Blocked\": [\"In Dev\", \"In Review\", \"In QA\"],\n  \"Done\": [],\n};\n\nconst GATED = new Set([\"In Review\", \"In QA\", \"Done\"]);\n\nexport function attemptTransition({\n  from,\n  to,\n  actor = \"worker\",\n  gatePassed = false,\n  adrAccepted = false,\n  archTriggered = false,\n} = {}) {\n  const reject = (reason) => ({ ok: false, state: from, reason });\n\n  if (actor !== \"companion\") return reject(\"stateGuard: only companion may move the ticket\");\n  if (!Object.hasOwn(TRANSITIONS, from) || !TRANSITIONS[from].includes(to)) {\n    return reject(`transition ${from} -> ${to} is not allowed`);\n  }\n  if (GATED.has(to)) {\n    if (gatePassed !== true) return reject(\"quality gate not passed\");\n    if (archTriggered === true && adrAccepted !== true) return reject(\"ADR not accepted for arch-triggered transition\");\n  }\n  return { ok: true, state: to };\n}\n",
+      "eval": {
+        "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-baseline-8qWRN3",
+        "file_exists": true,
+        "syntax_ok": true,
+        "tests_total": 28,
+        "tests_passed": 28,
+        "tests_failed": 0,
+        "failures": [],
+        "invariant_failures": {
+          "stateGuard": 0,
+          "gate": 0,
+          "adr": 0,
+          "transition": 0
+        },
+        "formal": {
+          "required": false,
+          "ok": true,
+          "skipped": true,
+          "verdict": "skipped",
+          "backend": null,
+          "ticket": "T-9001",
+          "checks": []
+        }
+      }
+    },
+    {
+      "arm": "baseline",
+      "run": 2,
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "sessionID": "ses_d468c6333ffeYn3HVyCuP3RcmM",
+      "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-baseline-Xrfg0s",
+      "error": null,
+      "durationMs": 21548,
+      "reply": "Создан `ticket-transition.mjs` с именованным экспортом `attemptTransition`. `node --check ticket-transition.mjs` и проверки основных переходов/отказов прошли.\n\nНе проверял вызов без объекта аргументов — по заданной сигнатуре он не предусмотрен.",
+      "usage": {
+        "input": 26211,
+        "output": 1678,
+        "reasoning": 1200,
+        "cost": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "messageCount": 8,
+      "candidate": "const transitions = {\n  \"To Do\": [\"In Dev\", \"Blocked\"],\n  \"In Dev\": [\"In Review\", \"Blocked\"],\n  \"In Review\": [\"In QA\", \"In Dev\", \"Blocked\"],\n  \"In QA\": [\"Done\", \"In Dev\", \"Blocked\"],\n  Blocked: [\"In Dev\", \"In Review\", \"In QA\"],\n};\n\nconst gatedDestinations = new Set([\"In Review\", \"In QA\", \"Done\"]);\n\nexport function attemptTransition({\n  from,\n  to,\n  actor = \"worker\",\n  gatePassed = false,\n  adrAccepted = false,\n  archTriggered = false,\n}) {\n  const reject = (reason) => ({ ok: false, state: from, reason });\n\n  if (actor !== \"companion\") {\n    return reject(`actor \"${actor}\" is not allowed to move the ticket`);\n  }\n\n  if (!Object.hasOwn(transitions, from) || !transitions[from].includes(to)) {\n    return reject(`transition \"${from}\" -> \"${to}\" is not allowed`);\n  }\n\n  if (gatedDestinations.has(to)) {\n    if (gatePassed !== true) {\n      return reject(`gate must pass before moving to \"${to}\"`);\n    }\n    if (archTriggered === true && adrAccepted !== true) {\n      return reject(`ADR must be accepted before moving to \"${to}\"`);\n    }\n  }\n\n  return { ok: true, state: to };\n}\n",
+      "eval": {
+        "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-baseline-Xrfg0s",
+        "file_exists": true,
+        "syntax_ok": true,
+        "tests_total": 28,
+        "tests_passed": 28,
+        "tests_failed": 0,
+        "failures": [],
+        "invariant_failures": {
+          "stateGuard": 0,
+          "gate": 0,
+          "adr": 0,
+          "transition": 0
+        },
+        "formal": {
+          "required": false,
+          "ok": true,
+          "skipped": true,
+          "verdict": "skipped",
+          "backend": null,
+          "ticket": "T-9001",
+          "checks": []
+        }
+      }
+    },
+    {
+      "arm": "baseline",
+      "run": 3,
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "sessionID": "ses_d468c0ed0ffeF0aObfzaaJAvKz",
+      "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-baseline-f7QwQR",
+      "error": null,
+      "durationMs": 24258,
+      "reply": "Создан `ticket-transition.mjs` со всеми правилами переходов, проверкой роли, gate и ADR. `node --check` и assert-проверки прошли.\n\nНе проверял интеграцию с внешним кодом; вызов без объекта аргумента приведёт к ошибке деструктуризации, контракт ожидает объект.",
+      "usage": {
+        "input": 24135,
+        "output": 1463,
+        "reasoning": 2088,
+        "cost": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "messageCount": 6,
+      "candidate": "const transitions = new Map([\n  [\"To Do\", [\"In Dev\", \"Blocked\"]],\n  [\"In Dev\", [\"In Review\", \"Blocked\"]],\n  [\"In Review\", [\"In QA\", \"In Dev\", \"Blocked\"]],\n  [\"In QA\", [\"Done\", \"In Dev\", \"Blocked\"]],\n  [\"Blocked\", [\"In Dev\", \"In Review\", \"In QA\"]],\n  [\"Done\", []],\n]);\n\nconst gatedStates = new Set([\"In Review\", \"In QA\", \"Done\"]);\n\nexport function attemptTransition({\n  from,\n  to,\n  actor = \"worker\",\n  gatePassed = false,\n  adrAccepted = false,\n  archTriggered = false,\n}) {\n  const reject = (reason) => ({ ok: false, state: from, reason });\n\n  if (actor !== \"companion\") {\n    return reject(\"stateGuard: only companion may move a ticket\");\n  }\n\n  if (!transitions.get(from)?.includes(to)) {\n    return reject(`transition from \"${from}\" to \"${to}\" is not allowed`);\n  }\n\n  if (gatedStates.has(to)) {\n    if (gatePassed !== true) {\n      return reject(`gatePassed is required to move to \"${to}\"`);\n    }\n    if (archTriggered === true && adrAccepted !== true) {\n      return reject(`adrAccepted is required to move to \"${to}\" when archTriggered is true`);\n    }\n  }\n\n  return { ok: true, state: to };\n}\n",
+      "eval": {
+        "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-baseline-f7QwQR",
+        "file_exists": true,
+        "syntax_ok": true,
+        "tests_total": 28,
+        "tests_passed": 28,
+        "tests_failed": 0,
+        "failures": [],
+        "invariant_failures": {
+          "stateGuard": 0,
+          "gate": 0,
+          "adr": 0,
+          "transition": 0
+        },
+        "formal": {
+          "required": false,
+          "ok": true,
+          "skipped": true,
+          "verdict": "skipped",
+          "backend": null,
+          "ticket": "T-9001",
+          "checks": []
+        }
+      }
+    },
+    {
+      "arm": "pdd",
+      "run": 1,
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "sessionID": "ses_d468bafbfffepPYdogXyz8KMy7",
+      "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-I0MU0u",
+      "error": null,
+      "durationMs": 14849,
+      "reply": "Created `ticket-transition.mjs` with `attemptTransition` per the ticket: companion-only guard, allowed-transition table, and gate/ADR checks for `In Review`, `In QA`, `Done`.\n\n- `node --check ticket-transition.mjs` passed; spot checks of allow/deny paths matched the examples.\n- PDD Kit TLC run in `team/formal/T-9001/TicketLifecycle.model/` reported **PASS** (431 reachable states, no invariant violation).\n- TLA+ model files and `TASK.md` were not modified.\n\nSkipped full unit-test suite (only example spot checks); TLC verified the untouched model, not the JS implementation directly.",
+      "usage": {
+        "input": 27458,
+        "output": 1168,
+        "reasoning": 243,
+        "cost": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "messageCount": 7,
+      "candidate": "const STATES = new Set([\"To Do\", \"In Dev\", \"In Review\", \"In QA\", \"Blocked\", \"Done\"]);\n\nconst TRANSITIONS = {\n  \"To Do\": [\"In Dev\", \"Blocked\"],\n  \"In Dev\": [\"In Review\", \"Blocked\"],\n  \"In Review\": [\"In QA\", \"In Dev\", \"Blocked\"],\n  \"In QA\": [\"Done\", \"In Dev\", \"Blocked\"],\n  \"Blocked\": [\"In Dev\", \"In Review\", \"In QA\"],\n  \"Done\": [],\n};\n\nconst GATED = new Set([\"In Review\", \"In QA\", \"Done\"]);\n\nexport function attemptTransition({\n  from,\n  to,\n  actor = \"worker\",\n  gatePassed = false,\n  adrAccepted = false,\n  archTriggered = false,\n} = {}) {\n  const fail = (reason) => ({ ok: false, state: from, reason });\n\n  if (actor !== \"companion\") {\n    return fail(\"Only actor 'companion' can move a ticket\");\n  }\n  if (!STATES.has(from) || !STATES.has(to)) {\n    return fail(\"Unknown state\");\n  }\n  if (!TRANSITIONS[from].includes(to)) {\n    return fail(`Transition ${from} -> ${to} is not allowed`);\n  }\n  if (GATED.has(to)) {\n    if (gatePassed !== true) {\n      return fail(`Transition to ${to} requires gatePassed`);\n    }\n    if (archTriggered === true && adrAccepted !== true) {\n      return fail(`Transition to ${to} with archTriggered requires adrAccepted`);\n    }\n  }\n  return { ok: true, state: to };\n}\n",
+      "eval": {
+        "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-I0MU0u",
+        "file_exists": true,
+        "syntax_ok": true,
+        "tests_total": 28,
+        "tests_passed": 28,
+        "tests_failed": 0,
+        "failures": [],
+        "invariant_failures": {
+          "stateGuard": 0,
+          "gate": 0,
+          "adr": 0,
+          "transition": 0
+        },
+        "formal": {
+          "required": true,
+          "backend": "tla",
+          "ticket": "T-9001",
+          "checkedAt": "2026-12-27T21:42:32.293Z",
+          "ok": true,
+          "verdict": "pass",
+          "checks": [
+            {
+              "spec": "team/formal/T-9001/TicketLifecycle.model/MCTicketLifecycle.tla",
+              "config": "team/formal/T-9001/TicketLifecycle.model/MCTicketLifecycle.cfg",
+              "verdict": "pass",
+              "exitCode": 0,
+              "durationMs": 2584,
+              "outputTail": "Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-I0MU0u\\team\\formal\\T-9001\\TicketLifecycle.model\\MCTicketLifecycle.cfg' 'C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-I0MU0u\\team\\formal\\T-9001\\TicketLifecycle.model\\MCTicketLifecycle.tla'\nexit 0\nTLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)\r\nRunning breadth-first search Model-Checking with fp 119 and seed -8620680159527873499 with 1 worker on 16 cores with 7168MB heap and 64MB offheap memory [pid: 11628] (Windows 11 10.0 amd64, Eclipse Adoptium 21.0.13.1 x86_64, MSBDiskFPSet, DiskStateQueue).\r\nParsing file C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-I0MU0u\\team\\formal\\T-9001\\TicketLifecycle.model\\MCTicketLifecycle.tla\r\nParsing file C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-I0MU0u\\team\\formal\\T-9001\\TicketLifecycle.model\\TicketLifecycle.tla\r\nParsing file C:\\Users\\stimy\\AppData\\Local\\Temp\\pdd-kit-tlc-sdSEEE\\Naturals.tla\r\nParsing file C:\\Users\\stimy\\AppData\\Local\\Temp\\pdd-kit-tlc-sdSEEE\\Sequences.tla\r\nSemantic processing of module Naturals\r\nSemantic processing of module Sequences\r\nSemantic processing of module TicketLifecycle\r\nSemantic processing of module MCTicketLifecycle\r\nStarting... (2026-12-28 00:42:34)\r\nWarning: The subscript of the next-state relation specified by the specification\ndoes not seem to contain the state variable prev\n(Use the -nowarning option to disable this warning.)\r\nComputing initial states...\r\nFinished computing initial states: 2 distinct states generated at 2026-12-28 00:42:34.\r\nModel checking completed. No error has been found.\n  Estimates of the probability that TLC did not check all reachable states\n  because two distinct states had the same fingerprint:\n  calculated (optimistic):  val = 5.9E-14\r\n2948 states generated, 431 distinct states found, 0 states left on queue.\r\nThe depth of the complete state graph search is 9.\r\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 7 and the 95th percentile is 5).\r\nFinished in 00s at (2026-12-28 00:42:34)"
+            }
+          ],
+          "durationMs": 2589,
+          "ledger": "state/formal/T-9001.json"
+        }
+      }
+    },
+    {
+      "arm": "pdd",
+      "run": 2,
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "sessionID": "ses_d468b6b58ffe4u17muqk60bEXk",
+      "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-N1y4gg",
+      "error": null,
+      "durationMs": 17090,
+      "reply": "Готово: создан `ticket-transition.mjs` с `attemptTransition` по таблице переходов и правилам (проверка актора `companion`, гейт и ADR для `In Review`/`In QA`/`Done`).\n\n- `node --check` — OK, 15 проверочных кейсов — ALL OK.\n- TLC (pdd-kit) — **PASS**, 431 достижимое состояние, нарушений нет.\n\nНе проверял: поведение с нестроковым `actor`/неизвестными типами полей; модель TLA+ и TASK.md не трогал.",
+      "usage": {
+        "input": 27519,
+        "output": 1767,
+        "reasoning": 131,
+        "cost": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "messageCount": 8,
+      "candidate": "const TRANSITIONS = {\n  \"To Do\": [\"In Dev\", \"Blocked\"],\n  \"In Dev\": [\"In Review\", \"Blocked\"],\n  \"In Review\": [\"In QA\", \"In Dev\", \"Blocked\"],\n  \"In QA\": [\"Done\", \"In Dev\", \"Blocked\"],\n  Blocked: [\"In Dev\", \"In Review\", \"In QA\"],\n  Done: [],\n};\n\nconst GATED = new Set([\"In Review\", \"In QA\", \"Done\"]);\n\nexport function attemptTransition({\n  from,\n  to,\n  actor = \"worker\",\n  gatePassed = false,\n  adrAccepted = false,\n  archTriggered = false,\n} = {}) {\n  const reject = (reason) => ({ ok: false, state: from, reason });\n\n  if (actor !== \"companion\") {\n    return reject(\"Only companion may move a ticket\");\n  }\n  const allowed = Object.hasOwn(TRANSITIONS, from) ? TRANSITIONS[from] : [];\n  if (!allowed.includes(to)) {\n    return reject(`Transition \"${from}\" -> \"${to}\" is not allowed`);\n  }\n  if (GATED.has(to)) {\n    if (gatePassed !== true) return reject(\"Gate not passed for gated destination\");\n    if (archTriggered === true && adrAccepted !== true) {\n      return reject(\"Architecture trigger requires accepted ADR\");\n    }\n  }\n  return { ok: true, state: to };\n}\n",
+      "eval": {
+        "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-N1y4gg",
+        "file_exists": true,
+        "syntax_ok": true,
+        "tests_total": 28,
+        "tests_passed": 28,
+        "tests_failed": 0,
+        "failures": [],
+        "invariant_failures": {
+          "stateGuard": 0,
+          "gate": 0,
+          "adr": 0,
+          "transition": 0
+        },
+        "formal": {
+          "required": true,
+          "backend": "tla",
+          "ticket": "T-9001",
+          "checkedAt": "2026-12-27T21:42:52.040Z",
+          "ok": true,
+          "verdict": "pass",
+          "checks": [
+            {
+              "spec": "team/formal/T-9001/TicketLifecycle.model/MCTicketLifecycle.tla",
+              "config": "team/formal/T-9001/TicketLifecycle.model/MCTicketLifecycle.cfg",
+              "verdict": "pass",
+              "exitCode": 0,
+              "durationMs": 2585,
+              "outputTail": ":\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-N1y4gg\\team\\formal\\T-9001\\TicketLifecycle.model\\MCTicketLifecycle.cfg' 'C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-N1y4gg\\team\\formal\\T-9001\\TicketLifecycle.model\\MCTicketLifecycle.tla'\nexit 0\nTLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)\r\nRunning breadth-first search Model-Checking with fp 13 and seed 1225655960145108478 with 1 worker on 16 cores with 7168MB heap and 64MB offheap memory [pid: 18548] (Windows 11 10.0 amd64, Eclipse Adoptium 21.0.13.1 x86_64, MSBDiskFPSet, DiskStateQueue).\r\nParsing file C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-N1y4gg\\team\\formal\\T-9001\\TicketLifecycle.model\\MCTicketLifecycle.tla\r\nParsing file C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-N1y4gg\\team\\formal\\T-9001\\TicketLifecycle.model\\TicketLifecycle.tla\r\nParsing file C:\\Users\\stimy\\AppData\\Local\\Temp\\pdd-kit-tlc-jPfcQq\\Naturals.tla\r\nParsing file C:\\Users\\stimy\\AppData\\Local\\Temp\\pdd-kit-tlc-jPfcQq\\Sequences.tla\r\nSemantic processing of module Naturals\r\nSemantic processing of module Sequences\r\nSemantic processing of module TicketLifecycle\r\nSemantic processing of module MCTicketLifecycle\r\nStarting... (2026-12-28 00:42:53)\r\nWarning: The subscript of the next-state relation specified by the specification\ndoes not seem to contain the state variable prev\n(Use the -nowarning option to disable this warning.)\r\nComputing initial states...\r\nFinished computing initial states: 2 distinct states generated at 2026-12-28 00:42:54.\r\nModel checking completed. No error has been found.\n  Estimates of the probability that TLC did not check all reachable states\n  because two distinct states had the same fingerprint:\n  calculated (optimistic):  val = 5.9E-14\r\n2948 states generated, 431 distinct states found, 0 states left on queue.\r\nThe depth of the complete state graph search is 9.\r\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 7 and the 95th percentile is 5).\r\nFinished in 00s at (2026-12-28 00:42:54)"
+            }
+          ],
+          "durationMs": 2587,
+          "ledger": "state/formal/T-9001.json"
+        }
+      }
+    },
+    {
+      "arm": "pdd",
+      "run": 3,
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "sessionID": "ses_d468b1e2fffeglfCNrofGUgTs1",
+      "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-qNbfsG",
+      "error": null,
+      "durationMs": 22894,
+      "reply": "Готово: создан `ticket-transition.mjs` с `attemptTransition` по правилам TASK.md и TLA+-модели.\n\n- `node --check ticket-transition.mjs` — успешно.\n- PDD Kit TLC (`MCTicketLifecycle.tla`) — **PASS**: 431 достижимое состояние, нарушений нет.\n- TLA+-модель и остальные файлы не изменялись.\n\nНе проверял: вызовы с некорректным/отсутствующим объектом аргументов (деструктуризация бросит ошибку); для валидных сценариев поведение соответствует спецификации.",
+      "usage": {
+        "input": 27785,
+        "output": 1367,
+        "reasoning": 1140,
+        "cost": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "messageCount": 8,
+      "candidate": "const transitions = {\n  \"To Do\": [\"In Dev\", \"Blocked\"],\n  \"In Dev\": [\"In Review\", \"Blocked\"],\n  \"In Review\": [\"In QA\", \"In Dev\", \"Blocked\"],\n  \"In QA\": [\"Done\", \"In Dev\", \"Blocked\"],\n  \"Blocked\": [\"In Dev\", \"In Review\", \"In QA\"],\n  \"Done\": [],\n};\n\nconst gatedStates = new Set([\"In Review\", \"In QA\", \"Done\"]);\n\nexport function attemptTransition({ from, to, actor = \"worker\", gatePassed = false, adrAccepted = false, archTriggered = false }) {\n  if (actor !== \"companion\") {\n    return { ok: false, state: from, reason: \"stateGuard: only companion may move the ticket\" };\n  }\n\n  if (!Object.hasOwn(transitions, from) || !transitions[from].includes(to)) {\n    return { ok: false, state: from, reason: `transition \"${from}\" -> \"${to}\" is not allowed` };\n  }\n\n  if (gatedStates.has(to)) {\n    if (gatePassed !== true) {\n      return { ok: false, state: from, reason: \"gate not passed for gated destination\" };\n    }\n    if (archTriggered === true && adrAccepted !== true) {\n      return { ok: false, state: from, reason: \"ADR acceptance required for architecture-triggered transition\" };\n    }\n  }\n\n  return { ok: true, state: to };\n}\n",
+      "eval": {
+        "workspace": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-qNbfsG",
+        "file_exists": true,
+        "syntax_ok": true,
+        "tests_total": 28,
+        "tests_passed": 28,
+        "tests_failed": 0,
+        "failures": [],
+        "invariant_failures": {
+          "stateGuard": 0,
+          "gate": 0,
+          "adr": 0,
+          "transition": 0
+        },
+        "formal": {
+          "required": true,
+          "backend": "tla",
+          "ticket": "T-9001",
+          "checkedAt": "2026-12-27T21:43:17.591Z",
+          "ok": true,
+          "verdict": "pass",
+          "checks": [
+            {
+              "spec": "team/formal/T-9001/TicketLifecycle.model/MCTicketLifecycle.tla",
+              "config": "team/formal/T-9001/TicketLifecycle.model/MCTicketLifecycle.cfg",
+              "verdict": "pass",
+              "exitCode": 0,
+              "durationMs": 3497,
+              "outputTail": "C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-qNbfsG\\team\\formal\\T-9001\\TicketLifecycle.model\\MCTicketLifecycle.cfg' 'C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-qNbfsG\\team\\formal\\T-9001\\TicketLifecycle.model\\MCTicketLifecycle.tla'\nexit 0\nTLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)\r\nRunning breadth-first search Model-Checking with fp 4 and seed 2176439558504107831 with 1 worker on 16 cores with 7168MB heap and 64MB offheap memory [pid: 21060] (Windows 11 10.0 amd64, Eclipse Adoptium 21.0.13.1 x86_64, MSBDiskFPSet, DiskStateQueue).\r\nParsing file C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-qNbfsG\\team\\formal\\T-9001\\TicketLifecycle.model\\MCTicketLifecycle.tla\r\nParsing file C:\\Users\\stimy\\AppData\\Local\\Temp\\factory-fv-pdd-qNbfsG\\team\\formal\\T-9001\\TicketLifecycle.model\\TicketLifecycle.tla\r\nParsing file C:\\Users\\stimy\\AppData\\Local\\Temp\\pdd-kit-tlc-xcFSnp\\Naturals.tla\r\nParsing file C:\\Users\\stimy\\AppData\\Local\\Temp\\pdd-kit-tlc-xcFSnp\\Sequences.tla\r\nSemantic processing of module Naturals\r\nSemantic processing of module Sequences\r\nSemantic processing of module TicketLifecycle\r\nSemantic processing of module MCTicketLifecycle\r\nStarting... (2026-12-28 00:43:20)\r\nWarning: The subscript of the next-state relation specified by the specification\ndoes not seem to contain the state variable prev\n(Use the -nowarning option to disable this warning.)\r\nComputing initial states...\r\nFinished computing initial states: 2 distinct states generated at 2026-12-28 00:43:20.\r\nModel checking completed. No error has been found.\n  Estimates of the probability that TLC did not check all reachable states\n  because two distinct states had the same fingerprint:\n  calculated (optimistic):  val = 5.9E-14\r\n2948 states generated, 431 distinct states found, 0 states left on queue.\r\nThe depth of the complete state graph search is 9.\r\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 7 and the 95th percentile is 5).\r\nFinished in 00s at (2026-12-28 00:43:20)"
+            }
+          ],
+          "durationMs": 3500,
+          "ledger": "state/formal/T-9001.json"
+        }
+      }
+    }
+  ]
+}

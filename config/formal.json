@@ -1,0 +1,9 @@
+{
+  "$comment": "Режим формальной верификации (Proof-Driven Development / PDD Kit TLA+). Включается только для тикетов с полем formal_verify в YAML-шапке: остальные тикеты не замедляются. Проверка запускает `pdd-kit tool tla tlc` по TLA+-спекам из team/formal/<ticketId>/.",
+  "enabled": true,
+  "backend": "tla",
+  "command": "pdd-kit",
+  "ticketField": "formal_verify",
+  "modelRoot": "team/formal",
+  "timeoutMs": 300000
+}

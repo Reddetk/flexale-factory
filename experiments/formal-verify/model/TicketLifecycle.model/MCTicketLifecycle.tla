@@ -1,0 +1,3 @@
+---- MODULE MCTicketLifecycle ----
+EXTENDS TicketLifecycle
+====

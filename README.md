@@ -14,6 +14,7 @@
 | `make plane-status` | проверить проект `FACTORY` в Plane |
 | `make staff-ensure` | нанять/активировать все 35 слотов вручную |
 | `make dispatch T=T-0230 PHASE=build` | одна фаза вручную |
+| `make formal-check T=T-0230` | формальный гейт PDD Kit/TLA+ для тикета с `formal_verify: tla` |
 | `make gitlab-mr T=T-0230` · `make gitlab-merge MR=10` | создать MR · смержить MR |
 | `make project-init-apply NAME=Idea KEY=IDEA` | новый проект: доски, команда, Project Page, тикеты |
 
@@ -42,6 +43,8 @@ Sprint-доска ведёт реализацию и MR, Kanban — анализ
 
 35 слотов = 35 постоянных OpenCode-сессий; `staff-auto` сам нанимает, пересоздаёт и обучает их (Teach → `SKILL.md`).
 
+Критичные тикеты с `formal_verify: tla` проходят гейт PDD Kit/TLA+: модель в `team/formal/<ticketId>/` должна получить `PASS` TLC до перехода в `In Review`.
+
 ## Структура
 
 ```text
@@ -54,6 +57,6 @@ test/                unit-тесты
 state/, .env         runtime и секреты — gitignored, создаются заново
 ```
 
-Документация: [REFERENCE](docs/REFERENCE.md) · [жизненный цикл тикета](docs/TICKET-LIFECYCLE.md) · [ADR/R-07](docs/ARCHITECTS-ADR.md) · [проект с нуля](docs/PROJECT-INIT.md) · [спринты](docs/SPRINTS.md) · [бэклог](docs/BACKLOG.md) · [воспроизводимость](docs/REPRODUCIBILITY.md).
+Документация: [REFERENCE](docs/REFERENCE.md) · [формальная верификация](docs/FORMAL-VERIFY.md) · [жизненный цикл тикета](docs/TICKET-LIFECYCLE.md) · [ADR/R-07](docs/ARCHITECTS-ADR.md) · [проект с нуля](docs/PROJECT-INIT.md) · [спринты](docs/SPRINTS.md) · [бэклог](docs/BACKLOG.md) · [воспроизводимость](docs/REPRODUCIBILITY.md).
 
-Проверено live 2026-12-27: E2E `T-0233…T-0239`, штат **35/35 active**, чистый bootstrap Plane (223 issue), `make test` — **97/97**.
+Проверено live 2026-12-27: E2E `T-0233…T-0239`, штат **35/35 active**, чистый bootstrap Plane (223 issue). 2026-12-28: formal-verify пилот (3×2 запуска, 5/5 мутантов TLA), `make test` — **102/102**.

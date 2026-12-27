@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join, resolve } from "node:path";
 import { ensureBranchAndMr, getMrEvidence, ticketMrFiles } from "./gitlab-auto.mjs";
 import { checkR07 } from "./r07.mjs";
+import { formatFormalEvidence, loadFormalConfig, requestedFormalBackend, runFormalCheck } from "./formal.mjs";
 
 export function parseFrontMatter(text) {
   const m = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
@@ -143,13 +144,14 @@ export function phaseForState(state, map = {}) {
   return null;
 }
 
-export function buildDodPrompt({ ticketId, dodSlotId, mrEvidence = null }) {
+export function buildDodPrompt({ ticketId, dodSlotId, mrEvidence = null, formalEvidence = null }) {
   const evidence = mrEvidence ? JSON.stringify(mrEvidence).slice(0, 2500) : "MR evidence не передан (MR не создавался или недоступен)";
   return [
     `FACTORY-DOD {"ticket":"${ticketId}","slot":"${dodSlotId}","stage":"dod-check"}`,
     "Проверь Definition of Done по config/criteria/dod.json (team/criteria/dod.json): AC закрыты, evidence с командами/результатами/датой, reviewed_by ≠ owner, verifier pass, контракт/секреты/хвосты. Не меняй state тикета.",
     "Если в проекте отдельный GitLab-проект для авто-ветки/MR (локальный workspace git может быть другим репозиторием), оценивай D-09 (ветка/MR) и D-04 (diff) по переданным фактам GitLab MR ниже, а не по локальному git workspace.",
     `GitLab MR evidence: ${evidence}`,
+    ...(formalEvidence ? [`Formal verification evidence: ${formalEvidence}`] : []),
     "Ответь коротко: pass/fail и чего не хватает (advisory).",
   ].join("\n");
 }
@@ -170,6 +172,7 @@ export class Dispatcher {
     log = () => {},
     boards = null,
     planeBoard = null,
+    formalRunner = null,
   }) {
     this.root = root;
     this.workspace = workspace;
@@ -182,6 +185,7 @@ export class Dispatcher {
     this.gate = (ws, tr, st) => gate(ws, tr, st, this.root);
     this.sleep = sleep;
     this.log = log;
+    this.formalRunner = formalRunner;
   }
 
   get stateDir() {
@@ -335,7 +339,7 @@ export class Dispatcher {
     return `team/plans/P-${String(next).padStart(4, "0")}.md`;
   }
 
-  planPrompt({ ticketId, slot, worker, planRel, gateOut }) {
+  planPrompt({ ticketId, slot, worker, planRel, gateOut, formalNote = "" }) {
     const planId = /P-(\d+)/.exec(planRel)?.[0] || planRel;
     return [
       `FACTORY-TICKET {"ticket":"${ticketId}","slot":"${slot.id}","stage":"plan"}`,
@@ -350,9 +354,52 @@ export class Dispatcher {
       "---",
       "Заполни: Situation; Plan (шаги ≤7, Task/Action/Result/Est); ### 2.1 Декомпозиция (каждый шаг покрыт: Подзадача, DoD-критерий из чек-листа фрейма, команда проверки); Critique (≥4 критерия, pass/condition, без fail); разделы 4–6 по шаблону.",
       `В YAML-шапку тикета team/tickets/${ticketId}.md добавь plan_ref: "${planRel}" (поле state и остальные поля не меняй).`,
+      formalNote || "",
       "Не выполняй шаги и не пиши код. Закончи коротким Handoff.",
       gateOut ? `\nПредыдущая попытка не прошла гейт dor. Исправь:\n${gateOut.slice(0, 1200)}` : "",
-    ].join("\n");
+    ].filter((x) => x !== "").join("\n");
+  }
+  formalConfig() {
+    return loadFormalConfig(this.root);
+  }
+  formalInstruction(ticketId, fields) {
+    const cfg = this.formalConfig();
+    const backend = requestedFormalBackend(fields, cfg);
+    if (!backend) return "";
+    return [
+      `Тикет требует формальной верификации (${backend}).`,
+      `Создай TLA+-модель по конвенции PDD Kit в ${cfg.modelRoot}/${ticketId}/<Module>.model/:`,
+      "<Module>.tla (модель), <Module>Spec.tla (свойства/инварианты), MC<Module>.tla и MC<Module>.cfg (конфигурация TLC с INVARIANT/PROPERTY).",
+      `Проверка выполняется командой \`${cfg.command} tool tla tlc <MC>.tla --config <MC>.cfg\`; без PASS гейт formal не пропустит build.`,
+      "Если PDD Kit доступен как skill/plugin — используй его; иначе пиши TLA+ вручную и проверь локально.",
+    ].join(" ");
+  }
+  async runFormalGate(ticketId, ticketRel, run, { stage = "build" } = {}) {
+    const t = this.readTicket(ticketId);
+    const cfg = this.formalConfig();
+    const backend = requestedFormalBackend(t.fields, cfg);
+    if (!backend) return null;
+    if (stage !== "build" && run.formal?.verdict === "pass" && run.formal?.backend === backend) return run.formal;
+    const fn = this.formalRunner || ((opts) => runFormalCheck({ ...opts, root: this.root, stateDir: this.stateDir, log: this.log }));
+    const result = await fn({
+      root: this.root,
+      workspace: this.workspace,
+      ticketId,
+      fields: t.fields,
+      config: cfg,
+      stateDir: this.stateDir,
+      log: this.log,
+      run,
+    });
+    run.formal = result;
+    if (!result || !result.ok) {
+      const msg = `formal verification (${result?.backend || backend}) ${result?.verdict || "fail"}: ${result?.error || "не пройдена"}`;
+      this.log(`[formal] ${ticketId}: ${msg}`);
+      throw new Error(msg);
+    }
+    this.log(`[formal] ${ticketId}: ${result.backend || backend} PASS${result.ledger ? ` (${result.ledger})` : ""}`);
+    this.writeRun(run);
+    return result;
   }
   fixPlanPrompt(ticketId, slot, issues) {
     return [
@@ -400,8 +447,9 @@ export class Dispatcher {
     let planRel = t0.fields.plan_ref || this.allocatePlanRel();
     let gateOut = "";
     let dorOk = false;
+    const formalNote = this.formalInstruction(ticketId, t0.fields);
     for (let round = 1; round <= 2; round++) {
-      await this.ask(worker.sessionID, this.planPrompt({ ticketId, slot, worker, planRel, gateOut }));
+      await this.ask(worker.sessionID, this.planPrompt({ ticketId, slot, worker, planRel, gateOut, formalNote }));
       const g = this.gate(this.workspace, ticketRel, "dor");
       if (g.ok) {
         dorOk = true;
@@ -542,8 +590,16 @@ export class Dispatcher {
     this.log(`[execute] ${ticketId}: шаги ${pluralSteps(steps)} — pass`);
   }
 
-  async phaseAccept(ticketId, ticketRel) {
+  async phaseAccept(ticketId, ticketRel, run = null) {
     this.gateOrThrow(ticketRel, "steps");
+    const activeRun = run || this.readRun(ticketId);
+    try {
+      await this.runFormalGate(ticketId, ticketRel, activeRun, { stage: "accept" });
+    } catch (e) {
+      e.qaReply = `Formal verification failed: ${e.message}`;
+      e.gateIssues = e.message;
+      throw e;
+    }
     const t = this.readTicket(ticketId);
     const qaSlotId = this.factory.qaSlot || "qa-manual-explorer-1";
     const qa = this.requireActiveSlot(qaSlotId);
@@ -575,7 +631,7 @@ export class Dispatcher {
               mrEvidence = runState.gitlab;
             }
           }
-          const dodReply = await this.ask(dod.sessionID, buildDodPrompt({ ticketId, dodSlotId, mrEvidence }));
+          const dodReply = await this.ask(dod.sessionID, buildDodPrompt({ ticketId, dodSlotId, mrEvidence, formalEvidence: formatFormalEvidence(activeRun.formal) || null }));
           this.log(`[accept] ${ticketId}: dod-agent — ${String(dodReply).replace(/\s+/g, " ").slice(0, 220)}`);
         } catch (e) {
           this.log(`[accept] ${ticketId}: dod-agent не вызван (${e.message})`);
@@ -593,7 +649,7 @@ export class Dispatcher {
   async runPhase(ticketId, phase) {
     const ticketRel = `team/tickets/${ticketId}.md`;
     if (!existsSync(join(this.workspace, ticketRel))) throw new Error(`нет тикета ${ticketRel}`);
-    if (!["plan", "execute", "build", "accept", "close"].includes(phase)) throw new Error(`неизвестная фаза ${phase}`);
+    if (!["plan", "execute", "prove", "build", "accept", "close"].includes(phase)) throw new Error(`неизвестная фаза ${phase}`);
     const run = this.readRun(ticketId);
     run.ticket = ticketId;
     run.phase = phase;
@@ -608,7 +664,9 @@ export class Dispatcher {
       else if (phase === "build") {
         await this.phasePlan(ticketId, ticketRel);
         await this.phaseExecute(ticketId, ticketRel);
-      } else if (phase === "accept") await this.phaseAccept(ticketId, ticketRel);
+        await this.runFormalGate(ticketId, ticketRel, run, { stage: "build" });
+      } else if (phase === "prove") await this.runFormalGate(ticketId, ticketRel, run, { stage: "prove" });
+      else if (phase === "accept") await this.phaseAccept(ticketId, ticketRel, run);
       else this.gateOrThrow(ticketRel, "done");
 
       // исполнитель не двигает тикет: state, изменённый воркером, откатывается
@@ -687,6 +745,7 @@ export class Dispatcher {
         delete run.phases.build;
         delete run.phases.accept;
         delete run.phases.close;
+        delete run.formal;
         run.phases.accept = { status: "rework", at: new Date().toISOString(), target, error: e.message };
         this.writeRun(run);
         this.log(`[companion] ${ticketId}: ${initialState} -> ${target} (QA rework${blocked ? ", blocked" : ", bugs"})`);

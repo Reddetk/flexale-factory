@@ -13,6 +13,7 @@ import { validateAdrs } from "./adr.mjs";
 import { validateDocsConfig, validateProjectDocs } from "./docs.mjs";
 import { publishDocs, renderHomeDoc } from "./docs-sync.mjs";
 import { pbrTick } from "./pbr.mjs";
+import { runCeremoniesTick, validateCeremonyArtifacts } from "./ceremonies-auto.mjs";
 import { PlanePagesClient, planePagesConfigFromEnv } from "./plane-pages.mjs";
 import { validateBacklog, scoreItem, planSprint } from "./backlog.mjs";
 import { validateChangeRequests } from "./change-requests.mjs";
@@ -317,6 +318,27 @@ function cmdAdrsCheck(flags) {
   console.log(
     `[${res.ok ? "ok" : "FAIL"}] ADR: всего ${res.stats.total}, Accepted ${res.stats.accepted ?? 0}, Proposed ${res.stats.proposed ?? 0}, Superseded ${res.stats.superseded ?? 0}`,
   );
+  for (const e of res.errors) console.log(`[FAIL] ${e}`);
+  return res.ok ? 0 : 1;
+}
+
+async function cmdCeremoniesRun(flags) {
+  const sprintsCfg = loadJsonFile(resolve(flags.sprints || join(ROOT, "config", "sprints.json")));
+  const backlogCfg = loadJsonFile(resolve(flags.backlog || join(ROOT, "config", "backlog.json")));
+  const stateDir = resolve(flags["state-dir"] || join(ROOT, "state"));
+  const runsDir = resolve(flags["runs-dir"] || join(stateDir, "runs"));
+  const now = flags.now ? Date.parse(flags.now) : Date.now();
+  const res = runCeremoniesTick({ sprintsCfg, backlogCfg, stateDir, runsDir, now, apply: flags.apply === true, log: (m) => console.log(m) });
+  console.log(`[${res.ok ? "ok" : "FAIL"}] ceremonies:run: due=${res.due}, generated=${res.generated.length}`);
+  return res.ok ? 0 : 1;
+}
+
+async function cmdCeremoniesArtifacts(flags) {
+  const sprintsCfg = loadJsonFile(resolve(flags.sprints || join(ROOT, "config", "sprints.json")));
+  const stateDir = resolve(flags["state-dir"] || join(ROOT, "state"));
+  const now = flags.now ? Date.parse(flags.now) : Date.now();
+  const res = validateCeremonyArtifacts({ sprintsCfg, stateDir, now });
+  console.log(`[${res.ok ? "ok" : "FAIL"}] ceremonies:artifacts: sprints=${sprintsCfg.sprints?.length || 0}`);
   for (const e of res.errors) console.log(`[FAIL] ${e}`);
   return res.ok ? 0 : 1;
 }
@@ -1057,6 +1079,8 @@ else if (cmd === "adrs:check") code = cmdAdrsCheck(flags);
 else if (cmd === "docs:check") code = await cmdDocsCheck(flags);
 else if (cmd === "docs:publish") code = await cmdDocsPublish(flags);
 else if (cmd === "pbr:tick") code = await cmdPbrTick(flags);
+else if (cmd === "ceremonies:run") code = await cmdCeremoniesRun(flags);
+else if (cmd === "ceremonies:artifacts") code = await cmdCeremoniesArtifacts(flags);
 else if (cmd === "backlog:check") code = cmdBacklogCheck(flags);
 else if (cmd === "backlog:list") code = cmdBacklogList(flags);
 else if (cmd === "backlog:plan") code = cmdBacklogPlan(flags);

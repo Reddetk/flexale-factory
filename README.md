@@ -141,6 +141,16 @@ make test            # unit-тесты (Node >= 22)
 - `node src/cli.mjs staff:ensure --apply` (`make staff-ensure`): нанимает/переиспользует все 35
   слотов, создаёт scaffold `SKILL.md` при отсутствии и активирует (`Teach`); live: **35/35 active**.
   `project:init` также активирует 10 стартовых сессий (scaffold + Teach) вместо `initialized`.
+- `src/ceremonies-auto.mjs` — **автоматизация скрам-церемоний**: расписание
+  (`scheduled`: planned → Sprint Planning; active → Daily Scrum (+ review/retro после `end_date`);
+  closed → Planning/Review/Retro), генерация JSON+MD в `state/planning/S-NN.*`,
+  `state/reviews/S-NN.*`, `state/retro/S-NN.*`, `state/daily/YYYY-MM-DD.*` из `state/runs/*.json`
+  и реестров, ledger `state/ceremonies-state.json`, проверка `ceremonies:artifacts`; в `serve`
+  крутится `ceremoniesAuto` каждые `ceremoniesPollMs` (5 мин). Live 2026-12-27 на тестовом
+  S-99 (closed) + S-98 (active): `due=4, generated=4`, второй тик `0`; artifacts check ok.
+- `src/pbr.mjs` — **PBR-автодиспетчер** (`pbrAuto` в `serve`, `pbr:tick`): будит New/Refining/Review/Ready
+  ответственные слоты (researcher/BA/SA+architect/PM), применяет JSON-решение с валидацией
+  `refinement.json`; live на тестовом PB-902: `Refining→Review→Ready→Refining`.
 - `scripts/start-factory.mjs`, `scripts/install-autostart.ps1` — подъём локального контура и
   автозапуск после перезагрузки Windows.
 - `workspace-template/` — протокол, `dor.md`, `dod.md`, фреймы (включая `architect.md`),

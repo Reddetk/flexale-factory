@@ -28,14 +28,14 @@
       "title": "Retrospective",
       "cadence": "конец спринта",
       "owner": "product-manager",
-      "artifacts": ["team/templates/retro.md"],
+      "artifacts": ["team/templates/retro.md", "state/retro/S-NN.json"],
       "what": "1–3 правки процесса с владельцем и метрикой; обновление DoR/DoD/фреймов."
     },
     "daily-scrum": {
       "title": "Daily Scrum",
       "cadence": "ежедневно / асинхронно",
       "owner": "product-manager",
-      "artifacts": ["state/runs/*.json"],
+      "artifacts": ["state/runs/*.json", "state/daily/YYYY-MM-DD.json"],
       "what": "Асинхронный статус сессий: кто над чем работает, что блокирует; для фабрики — из state/runs и доски."
     }
   }

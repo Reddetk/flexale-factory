@@ -7,7 +7,7 @@ PORT ?= 4310
 HOST ?= 0.0.0.0
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor check check-offline check-live test workspace-init workspace-check hire-dry hire catalog-snapshot serve dispatch ingest clean plane-status plane-bootstrap plane-bootstrap-apply project-init project-init-apply up status autostart pbr-tick
+.PHONY: help doctor check check-offline check-live test workspace-init workspace-check hire-dry hire catalog-snapshot serve dispatch ingest clean plane-status plane-bootstrap plane-bootstrap-apply project-init project-init-apply up status autostart pbr-tick ceremonies-run ceremonies-artifacts
 
 help:
 	@echo "Flexale factory targets:"
@@ -117,6 +117,12 @@ dispatch:
 
 pbr-tick:
 	$(NODE) src/cli.mjs pbr:tick --apply --workspace "$(WORKSPACE)"
+
+ceremonies-run:
+	$(NODE) src/cli.mjs ceremonies:run --apply --workspace "$(WORKSPACE)"
+
+ceremonies-artifacts:
+	$(NODE) src/cli.mjs ceremonies:artifacts --workspace "$(WORKSPACE)"
 
 ingest:
 	$(NODE) src/cli.mjs ingest --workspace "$(WORKSPACE)"

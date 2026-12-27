@@ -57,7 +57,17 @@ export async function pollGitlab({ dispatcher, workspace, factory, log = () => {
       seen = {};
     }
   }
+  const reviewsPath = join(dispatcher.root, "state", "gitlab-reviews.json");
+  let reviews = {};
+  if (existsSync(reviewsPath)) {
+    try {
+      reviews = JSON.parse(readFileSync(reviewsPath, "utf8"));
+    } catch {
+      reviews = {};
+    }
+  }
   let changed = false;
+  let reviewsChanged = false;
   let applied = 0;
   for (const mr of Array.isArray(mrs) ? mrs : []) {
     const text = [mr.title, mr.description, mr.source_branch, mr.target_branch, mr.web_url].filter(Boolean).join(" ");
@@ -80,8 +90,16 @@ export async function pollGitlab({ dispatcher, workspace, factory, log = () => {
       url: mr.web_url || "",
     };
     const tr = mrEventTransition(evt);
-    if (!tr) continue;
     const current = await dispatcher.currentState(ticket);
+    const reviewKey = `${ticket}:${mr.iid}`;
+    // Авто-MR создаётся уже после перехода companion в In Review: шлём advisory review
+    // по open-MR, даже если state уже In Review (переход не требуется).
+    if (state === "opened" && current === "In Review" && !reviews[reviewKey]) {
+      await notifyReview(dispatcher, evt, log);
+      reviews[reviewKey] = new Date().toISOString();
+      reviewsChanged = true;
+    }
+    if (!tr) continue;
     if (!tr.from.includes(current)) continue;
     await dispatcher.applyState(ticket, tr.to);
     const run = dispatcher.readRun(ticket);
@@ -90,11 +108,19 @@ export async function pollGitlab({ dispatcher, workspace, factory, log = () => {
     dispatcher.writeRun(run);
     log(`[gitlab-poll] ${ticket}: MR !${evt.mrIid} ${tr.event}: ${current} -> ${tr.to}`);
     applied++;
-    if (tr.event === "open") await notifyReview(dispatcher, evt, log);
+    if (tr.event === "open" && !reviews[reviewKey]) {
+      await notifyReview(dispatcher, evt, log);
+      reviews[reviewKey] = new Date().toISOString();
+      reviewsChanged = true;
+    }
   }
   if (changed) {
     mkdirSync(join(dispatcher.root, "state"), { recursive: true });
     writeFileSync(seenPath, JSON.stringify(seen, null, 2) + "\n", "utf8");
+  }
+  if (reviewsChanged) {
+    mkdirSync(join(dispatcher.root, "state"), { recursive: true });
+    writeFileSync(reviewsPath, JSON.stringify(reviews, null, 2) + "\n", "utf8");
   }
   return { ok: true, mrCount: Array.isArray(mrs) ? mrs.length : 0, applied };
 }

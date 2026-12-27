@@ -198,6 +198,12 @@ make test            # unit-тесты (Node >= 22)
   (`tools_denied` без skill). Ручной `staff:ensure --apply` больше не обязателен. Live 2026-12-27:
   удалён state `qa-manual-explorer-2` → рестарт `serve` → `[staff-auto] qa-manual-explorer-2: нанят -> active`,
   `vision-verifier-*: пересоздан -> active`, итог `active=35/35, нанято=1, пересоздано=2, ошибок=0`.
+- **Advisory review авто-MR** (`src/gitlab-poll.mjs`): если MR открыт, когда тикет уже `In Review`
+  (авто-ветка создаётся после companion-перехода), poller всё равно шлёт `FACTORY-REVIEW`
+  коллеге той же должности (`architect-solution → architect-review` и т.п.) без смены state;
+  повторная рассылка исключена ledger `state/gitlab-reviews.json`. Live 2026-12-27: MR !9 по
+  T-0238 (branch `T-0238-review`) → `[gitlab-poll] T-0238: advisory review -> 1 reviewer`,
+  коллега `architect-review` получил `FACTORY-REVIEW {"ticket":"T-0238","mr_iid":"9",...}`.
 - **Надёжность webhook-событий** (`src/runner.mjs`): `createEventQueue` откладывает события
   (`Done`/`In QA`), пришедшие пока тикет `busy`, и выполняет их сразу после освобождения (больше
   не нужен ручной `dispatch --phase close`); `createSerialLock` сериализует `materializePlaneTicket`,

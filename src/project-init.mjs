@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { PlaneClient, planeConfigFromFactory } from "./plane.mjs";
 import { OpenCodeClient } from "./opencode.mjs";
@@ -8,10 +8,113 @@ import { hireSlot, installAgentFiles, readWorkplaceState, scaffoldSkill, teachCh
 import { expandSlots, loadKnownMcp } from "./workplaces.mjs";
 import { resolveAlias, loadJson } from "./models.mjs";
 import { loadGlobalDenyRules } from "./opencode.mjs";
-import { ensureStates, PROJECT_STATES, ensurePlaneStructure, LABEL_DEFS, STARTER_MODULES, STARTER_CYCLES, PROJECT_VIEWS } from "./plane-bootstrap.mjs";
+import { ensureStates, PROJECT_STATES, ensurePlaneStructure, LABEL_DEFS, STARTER_MODULES, STARTER_CYCLES, PROJECT_VIEWS, syncIssueRelations } from "./plane-bootstrap.mjs";
 import { PlanePagesClient, planePagesConfigFromEnv } from "./plane-pages.mjs";
 
 export { PROJECT_STATES };
+
+const PRIORITY_API = { P0: "urgent", P1: "high", P2: "medium", P3: "low" };
+
+export const STARTER_TICKET_DEFS = [
+  {
+    key: "discovery",
+    module: "Discovery & Requirements",
+    cycle: "S-01",
+    board: "kanban",
+    type: "story",
+    priority: "P1",
+    title: "Discovery: пользователи, проблема, AC",
+    owner: "product-manager",
+    area: "product-manager-product-owner",
+    done_when: "docs/idea-starter-discovery.md содержит строку 'IDEA discovery ready'",
+  },
+  {
+    key: "architecture",
+    module: "Architecture & ADR",
+    cycle: "S-01",
+    board: "kanban",
+    type: "task",
+    priority: "P1",
+    title: "Architecture: границы, контекст, ADR",
+    owner: "architect",
+    area: "architect-solution",
+    done_when: "docs/idea-starter-architecture.md содержит строку 'IDEA architecture ready'",
+  },
+  {
+    key: "implementation",
+    module: "Implementation",
+    cycle: "S-01",
+    board: "sprint",
+    type: "task",
+    priority: "P1",
+    title: "Implementation: первый вертикальный срез",
+    owner: "backend-dev",
+    area: "backend-dev-auth",
+    done_when: "docs/idea-starter-implementation.md содержит строку 'IDEA implementation ready'",
+  },
+  {
+    key: "acceptance",
+    module: "QA & Acceptance",
+    cycle: "S-01",
+    board: "sprint",
+    type: "task",
+    priority: "P2",
+    title: "Acceptance: проверка и evidence",
+    owner: "qa",
+    area: "qa-manual-explorer-1",
+    done_when: "docs/idea-starter-acceptance.md содержит строку 'IDEA acceptance ready'",
+  },
+];
+
+export function starterTicketBaseName(projectName, def) {
+  return `${projectName}: ${def.title}`;
+}
+
+export function makeTicketIdAllocator({ root, workspace }) {
+  const used = new Set();
+  const mapPath = join(root, "state", "plane-tickets.json");
+  if (existsSync(mapPath)) {
+    try {
+      for (const id of Object.keys(JSON.parse(readFileSync(mapPath, "utf8")).tickets || {})) used.add(id);
+    } catch {
+      /* битый mapping */
+    }
+  }
+  const dir = join(workspace, "team", "tickets");
+  if (existsSync(dir)) {
+    for (const f of readdirSync(dir)) {
+      const m = /^(T-\d{4})\.md$/.exec(f);
+      if (m) used.add(m[1]);
+    }
+  }
+  let max = 0;
+  for (const id of used) max = Math.max(max, Number(String(id).slice(2)) || 0);
+  return () => {
+    max++;
+    return `T-${String(max).padStart(4, "0")}`;
+  };
+}
+
+export function starterIssuePayload({ ticketId, projectName, identifier, def, stateId, labelIds }) {
+  const base = starterTicketBaseName(projectName, def);
+  const lines = [
+    `starter: ${def.key}`,
+    `owner: ${def.owner}`,
+    `area: ${def.area}`,
+    `sprint: ${def.cycle}`,
+    `done_when: ${def.done_when}`,
+    "",
+    `Стартовый тикет проекта ${projectName} (${identifier}): модуль ${def.module}, цикл ${def.cycle}.`,
+    "Материализуется в workspace при переходе в работу и исполняется watch-циклом фабрики.",
+  ];
+  return {
+    name: `${ticketId} ${base}`,
+    description_html: lines.map((l) => (l ? `<p>${l}</p>` : "<p></p>")).join(""),
+    state: stateId,
+    priority: PRIORITY_API[def.priority] || "medium",
+    labels: labelIds,
+  };
+}
 
 export function sanitizeProjectName(name) {
   return String(name || "").replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim();
@@ -230,6 +333,50 @@ export async function initProject({ root, workspace, name, key, apply = false, l
       members: dataMembers,
     });
     log(`[plane] аккаунтов создано/обновлено: ${res.accounts.length}`);
+
+    // Стартовые тикеты проекта: по одному на стартовый модуль, все в цикле S-01, состояние To Do.
+    // В workspace попадают только при переходе в работу (webhook materialize) — watch-цикл подхватит.
+    const existingIssues = await plane.listAllIssues(project.id);
+    const existingByBase = new Map();
+    for (const it of existingIssues) {
+      const base = String(it.name || "").replace(/^T-\d{4}\s*/, "");
+      if (base) existingByBase.set(base, it);
+    }
+    const nextTicketId = makeTicketIdAllocator({ root, workspace });
+    const starterTickets = [];
+    const starterLinks = [];
+    for (const def of STARTER_TICKET_DEFS) {
+      const base = starterTicketBaseName(projectName, def);
+      const existing = existingByBase.get(base);
+      if (existing) {
+        const tid = /T-\d{4}/.exec(String(existing.name || ""))?.[0] || null;
+        starterTickets.push({ key: def.key, ticketId: tid, issueId: existing.id, module: def.module, cycle: def.cycle, board: def.board, title: base });
+        starterLinks.push({ module: def.module, cycle: def.cycle, issueId: existing.id });
+        log(`[plane] starter ${def.key}: уже есть ${tid || existing.id} (${def.module} / ${def.cycle})`);
+        continue;
+      }
+      const ticketId = nextTicketId();
+      const labelNames = ["factory-auto", def.board === "kanban" ? "board:kanban" : "board:scrum", `type:${def.type}`, `priority:${def.priority}`];
+      const labelIds = labelNames.map((n) => structure.labels?.[n]).filter(Boolean);
+      const stateId = states?.["To Do"];
+      if (!stateId) throw new Error("Plane: состояние To Do не найдено для стартовых тикетов");
+      const issue = await plane.createIssue(
+        project.id,
+        starterIssuePayload({ ticketId, projectName, identifier, def, stateId, labelIds }),
+      );
+      starterTickets.push({ key: def.key, ticketId, issueId: issue.id, module: def.module, cycle: def.cycle, board: def.board, title: base });
+      starterLinks.push({ module: def.module, cycle: def.cycle, issueId: issue.id });
+      log(`[plane] starter тикет ${ticketId} создан: ${base} (${def.module} / ${def.cycle})`);
+    }
+    if (starterLinks.length) {
+      try {
+        const rel = syncIssueRelations({ workspace: planeCfg.workspace, identifier, links: starterLinks });
+        log(`[plane] starter links: module=${rel.moduleLinks}, cycle=${rel.cycleLinks}`);
+      } catch (e) {
+        log(`[warn] starter links не созданы: ${e.message}`);
+      }
+    }
+    log(`[plane] стартовые тикеты: ${starterTickets.length} (${starterTickets.map((t) => `${t.key}:${t.ticketId || "?"}`).join(", ")})`);
     // страница проекта — в Plane Project Pages (фасад над внутренним API)
     const pages = await new PlanePagesClient({
       baseUrl: planeCfg.baseUrl,
@@ -268,6 +415,7 @@ export async function initProject({ root, workspace, name, key, apply = false, l
         pageId,
       },
       team: team,
+      starterTickets: starterTickets,
     };
     writeJson(projStatePath, projectState);
     return { ok: true, project: projectState };
@@ -278,6 +426,7 @@ export async function initProject({ root, workspace, name, key, apply = false, l
   log(`[dry] labels: ${LABEL_DEFS.length} (board:kanban, board:scrum, factory-auto, type:*, priority:P0..P3)`);
   log(`[dry] features: modules=true, cycles=true, views=true, pages=true; views=${PROJECT_VIEWS.map((v) => v.name).join(", ")}`);
   log(`[dry] starter modules: ${STARTER_MODULES.map((m) => m.name).join(", ")}; cycles: ${STARTER_CYCLES.map((c) => c.name).join(", ")}`);
+  log(`[dry] starter tickets: ${STARTER_TICKET_DEFS.length} (${STARTER_TICKET_DEFS.map((d) => `${d.key}: ${d.module} / ${d.cycle}`).join("; ")})`);
   log(`[dry] project page: "${projectName} — Project Home" в Plane Project Pages`);
   log(`[dry] initial team: ${team.length} accounts, отдельные пользователи Plane, описание = ссылка на OpenCode-сессию`);
   return { ok: true, dry: true, team, viewsSpec: PROJECT_VIEWS };

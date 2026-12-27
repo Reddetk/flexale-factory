@@ -200,7 +200,7 @@ function nextTicketId(workspace, planeBoard) {
   return `T-${String(next).padStart(4, "0")}`;
 }
 
-function materializePlaneTicket({ workspace, planeBoard, issue }) {
+export function materializePlaneTicket({ workspace, planeBoard, issue }) {
   const names = (issue.labels || []).map((l) => (typeof l === "string" ? l : l?.name || "")).filter(Boolean);
   const board = names.includes("board:kanban") ? "kanban" : "sprint";
   const type = names.find((n) => n.startsWith("type:"))?.slice(5) || "task";
@@ -208,8 +208,6 @@ function materializePlaneTicket({ workspace, planeBoard, issue }) {
   const stateLabel = names.find((n) => n.startsWith("state:"))?.slice(6) || "";
   const stateName = issue.state?.name || stateLabel || "To Do";
   const areaLabel = names.find((n) => n.startsWith("area:"))?.slice(5) || "";
-  const owner = board === "kanban" ? "product-manager" : "backend-dev";
-  const area = areaLabel || (board === "kanban" ? "product-manager-product-owner" : "backend-dev-auth");
   const dir = join(workspace, "team", "tickets");
   mkdirSync(dir, { recursive: true });
   let ticketId = /T-\d{4}/.exec(String(issue.name || ""))?.[0] || null;
@@ -222,24 +220,39 @@ function materializePlaneTicket({ workspace, planeBoard, issue }) {
   }
   if (!isFree(ticketId)) ticketId = nextTicketId(workspace, planeBoard);
   const title = String(issue.name || ticketId).replace(/T-\d{4}\s*/, "").trim() || "Plane work item";
-  const raw = String(issue.description_stripped || issue.description_html || issue.description || "")
+  const raw = String(issue.description_html || issue.description_stripped || issue.description || "")
+    .replace(/<\s*br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|li|div|h\d)>/gi, "\n")
     .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s+/g, "\n")
     .trim();
+  const meta = {};
+  for (const line of raw.split(/\r?\n/)) {
+    const m = /^([a-z_]+):\s*(.+)$/i.exec(line.trim());
+    if (m && meta[m[1].toLowerCase()] === undefined) meta[m[1].toLowerCase()] = m[2].trim();
+  }
+  const owner = meta.owner || (board === "kanban" ? "product-manager" : "backend-dev");
+  const area = meta.area || areaLabel || (board === "kanban" ? "product-manager-product-owner" : "backend-dev-auth");
+  const doneWhen = meta.done_when || "gate done: evidence, reviewed_by != author, verifier pass (DoD)";
+  const sprint = meta.sprint || "";
+  const mrFiles = meta.mr_files || "";
   const text = [
     "---",
     `ticket: ${ticketId}`,
-    `type: ${type}`,
+    `type: ${meta.type || type}`,
     `title: "${title.replace(/"/g, '\\"')}"`,
     `state: ${stateName}`,
     "producer: orchestrator",
-    `consumer: ${board === "kanban" ? "product-manager" : "backend-dev"}`,
+    `consumer: ${owner}`,
     `owner: ${owner}`,
     `area: ${area}`,
     "dispatch: auto",
+    ...(sprint ? [`sprint: ${sprint}`] : []),
+    ...(mrFiles ? [`mr_files: "${mrFiles.replace(/"/g, '\\"')}"`] : []),
     `priority: ${priority}`,
     `created: ${new Date().toISOString().slice(0, 10)}`,
-    'done_when: "gate done: evidence, reviewed_by != author, verifier pass (DoD)"',
+    `done_when: "${doneWhen.replace(/"/g, '\\"')}"`,
     `visibility: [orchestrator, ${owner}, qa, auditor]`,
     "---",
     "",
@@ -249,7 +262,7 @@ function materializePlaneTicket({ workspace, planeBoard, issue }) {
     "",
     "## Done when",
     "",
-    "`gate done` (evidence + reviewed_by != author + verifier pass).",
+    `\`${doneWhen}\``,
     "",
   ].join("\n");
   writeFileSync(join(dir, `${ticketId}.md`), text, "utf8");
@@ -391,7 +404,17 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
             let m = dispatcher.planeBoard.findByIssueId(issue.id);
             if (!m && issue.project && dispatcher.planeBoard.isWatchedProject(issue.project)) {
               try {
-                m = materializePlaneTicket({ workspace, planeBoard: dispatcher.planeBoard, issue });
+                // В webhook payload описание может быть без HTML-разметки; берём полное issue из Plane API.
+                let full = null;
+                try {
+                  full = await dispatcher.planeBoard.getIssue(issue.project, issue.id);
+                } catch {
+                  /* fallback на payload */
+                }
+                const forMat = full
+                  ? { ...issue, description_html: full.description_html || issue.description_html, description_stripped: full.description_stripped || issue.description_stripped, description: full.description || issue.description }
+                  : issue;
+                m = materializePlaneTicket({ workspace, planeBoard: dispatcher.planeBoard, issue: forMat });
                 log(`[plane] новый тикет из Plane UI: ${m.ticketId} (${issue.name || issue.id})`);
               } catch (e) {
                 log(`[plane] не удалось материализовать issue ${issue.id}: ${e.message}`);

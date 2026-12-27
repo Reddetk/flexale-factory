@@ -160,6 +160,10 @@ export class PlaneBoard {
     return [...this.ticketCache.values()];
   }
 
+  async getIssue(projectId, issueId) {
+    return this.client.request("GET", `/workspaces/${this.cfg.workspace}/projects/${projectId}/work-items/${issueId}/`);
+  }
+
   async getTicketState(ticketId) {
     const item = await this.refreshTicket(ticketId);
     if (item) return item.stateName;

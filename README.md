@@ -186,7 +186,11 @@ make test            # unit-тесты (Node >= 22)
   промпте accept получен (38 с, JSON `verdict:fail` advisory по T-0233: ветка/MR не в workspace git).
 - **Enforcement R-07** (`src/r07.mjs`, `Dispatcher.runPhase`, `tools/protocol_gate.py` стадии
   dor/plan, `FACTORY_ADRS_FILE`): архитектурный триггер без Accepted ADR блокирует фазу (`run.blocked`)
-  и гейт; ссылка `ADR-NNNN` в шапке/тикете/плане; self-test 10/10 + `test/r07.test.mjs` (83 теста).
+  и гейт; ссылка `ADR-NNNN` в шапке/тикете/плане; self-test 10/10 + `test/r07.test.mjs` (86 тестов).
+- **`project:init` IDEA**: создаёт 4 стартовых тикета по модулям в цикле S-01 + связи
+  `moduleLinks=4/cycleLinks=4` (идемпотентно); `materializePlaneTicket` тянет полное issue из Plane API,
+  сохраняет `owner/area/sprint/done_when/mr_files` из HTML-описания и пишет локальный тикет;
+  watch-цикл `serve` исполняет IDEA-тикет при переходе `In Dev` → `build` (live T-0236).
 - `src/pbr.mjs` — **PBR-автодиспетчер** (`pbrAuto` в `serve`, `pbr:tick`): будит New/Refining/Review/Ready
   ответственные слоты (researcher/BA/SA+architect/PM), применяет JSON-решение с валидацией
   `refinement.json`; live на тестовом PB-902: `Refining→Review→Ready→Refining`.

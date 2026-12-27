@@ -349,21 +349,67 @@ function readBody(req) {
   });
 }
 
+export function createSerialLock() {
+  let chain = Promise.resolve();
+  return {
+    run(fn) {
+      const p = chain.then(fn, fn);
+      chain = p.catch(() => {});
+      return p;
+    },
+  };
+}
+
+// Очередь webhook-событий: событие, пришедшее пока тикет busy (например, Done во время accept),
+// не теряется, а откладывается и выполняется сразу после освобождения busy.
+export function createEventQueue({ isBusy, onEvent, log = () => {} }) {
+  const pending = new Map();
+  const drain = () => {
+    for (const [ticket, event] of [...pending]) {
+      if (isBusy(ticket)) continue;
+      pending.delete(ticket);
+      const r = onEvent(event);
+      if (r && typeof r.finally === "function") r.finally(drain);
+    }
+  };
+  return {
+    put(event) {
+      if (isBusy(event.ticketId)) {
+        pending.set(event.ticketId, event);
+        log(`[queue] ${event.ticketId}: state="${event.stateName}" отложен (busy)`);
+        return false;
+      }
+      const r = onEvent(event);
+      if (r && typeof r.finally === "function") r.finally(drain);
+      return true;
+    },
+    drain,
+    pendingCount: () => pending.size,
+  };
+}
+
 export function startServer({ dispatcher, factory, workspace, port = 4310, host = "127.0.0.1", intervalMs = 2000, log = () => {} }) {
   const busy = new Set();
   let scanning = false;
   const enqueueTick = (opts = {}) => {
     const fullScan = !opts.eventItem && opts.scanPlane !== false;
     if (fullScan) {
-      if (scanning) return;
+      if (scanning) return null;
       scanning = true;
     }
-    tickOnce({ dispatcher, workspace, factory, busy, log, ...opts })
+    const p = tickOnce({ dispatcher, workspace, factory, busy, log, ...opts })
       .catch((e) => log(`[tick] error: ${e.message}`))
       .finally(() => {
         if (fullScan) scanning = false;
       });
+    return p;
   };
+  const eventQueue = createEventQueue({
+    isBusy: (ticket) => busy.has(ticket),
+    onEvent: (ev) => enqueueTick({ eventItem: ev, scanPlane: false }),
+    log,
+  });
+  const materializeLock = createSerialLock();
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
     const send = (code, obj) => {
@@ -383,6 +429,7 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
           return send(200, r);
         } finally {
           busy.delete(body.ticket);
+          eventQueue.drain();
         }
       }
       if (req.method === "POST" && url.pathname === (factory.planeWebhookPath || "/hooks/plane")) {
@@ -404,18 +451,30 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
             let m = dispatcher.planeBoard.findByIssueId(issue.id);
             if (!m && issue.project && dispatcher.planeBoard.isWatchedProject(issue.project)) {
               try {
-                // В webhook payload описание может быть без HTML-разметки; берём полное issue из Plane API.
-                let full = null;
-                try {
-                  full = await dispatcher.planeBoard.getIssue(issue.project, issue.id);
-                } catch {
-                  /* fallback на payload */
-                }
-                const forMat = full
-                  ? { ...issue, description_html: full.description_html || issue.description_html, description_stripped: full.description_stripped || issue.description_stripped, description: full.description || issue.description }
-                  : issue;
-                m = materializePlaneTicket({ workspace, planeBoard: dispatcher.planeBoard, issue: forMat });
-                log(`[plane] новый тикет из Plane UI: ${m.ticketId} (${issue.name || issue.id})`);
+                // Материализация под lock: параллельные webhook-и не должны плодить дубли T-ID/mapping.
+                m = await materializeLock.run(async () => {
+                  const again = dispatcher.planeBoard.findByIssueId(issue.id);
+                  if (again) return again;
+                  // В webhook payload описание может быть без HTML-разметки; берём полное issue из Plane API.
+                  let full = null;
+                  try {
+                    full = await dispatcher.planeBoard.getIssue(issue.project, issue.id);
+                  } catch {
+                    /* fallback на payload */
+                  }
+                  const forMat = full
+                    ? {
+                        ...issue,
+                        name: full.name || issue.name,
+                        description_html: full.description_html || issue.description_html,
+                        description_stripped: full.description_stripped || issue.description_stripped,
+                        description: full.description || issue.description,
+                      }
+                    : issue;
+                  const created = materializePlaneTicket({ workspace, planeBoard: dispatcher.planeBoard, issue: forMat });
+                  log(`[plane] новый тикет из Plane UI: ${created.ticketId} (${forMat.name || issue.id})`);
+                  return created;
+                });
               } catch (e) {
                 log(`[plane] не удалось материализовать issue ${issue.id}: ${e.message}`);
               }
@@ -433,7 +492,7 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
             }
           }
           send(202, { accepted: true, source: "plane", event: req.headers["x-plane-event"] || "", ticket: eventItem?.ticketId || null, state: eventItem?.stateName || null });
-          enqueueTick({ eventItem, scanPlane: false });
+          if (eventItem) eventQueue.put(eventItem);
           return;
         }
         const ev = planeEventToDispatch(payload, factory, req.headers);
@@ -513,6 +572,7 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
   let visionBusy = false;
   let estimationBusy = false;
   const timer = setInterval(() => {
+    eventQueue.drain();
     if (dispatcher.planeBoard) {
       if (Date.now() - lastPlaneScan >= planePollMs) {
         lastPlaneScan = Date.now();

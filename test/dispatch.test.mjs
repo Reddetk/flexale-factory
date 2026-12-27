@@ -273,6 +273,66 @@ test("worker slot resolution: requires area for multi-slot position", () => {
   }
 });
 
+test("createSerialLock serializes concurrent materialization", async () => {
+  const { createSerialLock } = await import("../src/runner.mjs");
+  const lock = createSerialLock();
+  const order = [];
+  let release;
+  const gate = new Promise((r) => {
+    release = r;
+  });
+  const p1 = lock.run(async () => {
+    order.push("1-start");
+    await gate;
+    order.push("1-end");
+    return 1;
+  });
+  const p2 = lock.run(async () => {
+    order.push("2-start");
+    return 2;
+  });
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(order, ["1-start"], "вторая задача ждёт lock");
+  release();
+  assert.deepEqual(await Promise.all([p1, p2]), [1, 2]);
+  assert.deepEqual(order, ["1-start", "1-end", "2-start"]);
+  // ошибка в первой задаче не ломает очередь
+  await assert.rejects(() => lock.run(async () => {
+    throw new Error("boom");
+  }), /boom/);
+  assert.equal(await lock.run(async () => "ok"), "ok");
+});
+
+test("createEventQueue defers events for busy tickets and drains after release", async () => {
+  const { createEventQueue } = await import("../src/runner.mjs");
+  const busy = new Set(["T-9001"]);
+  const done = [];
+  const logs = [];
+  const q = createEventQueue({
+    isBusy: (t) => busy.has(t),
+    onEvent: async (ev) => {
+      done.push(ev.ticketId + ":" + ev.stateName);
+    },
+    log: (m) => logs.push(m),
+  });
+  assert.equal(q.put({ ticketId: "T-9001", stateName: "Done" }), false);
+  assert.equal(q.pendingCount(), 1);
+  assert.deepEqual(done, []);
+  // пока busy — повторный drain не запускает
+  q.drain();
+  assert.deepEqual(done, []);
+  busy.delete("T-9001");
+  q.drain();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(done, ["T-9001:Done"]);
+  assert.equal(q.pendingCount(), 0);
+  assert.match(logs.join(" "), /отложен/);
+  // свободный тикет выполняется сразу
+  assert.equal(q.put({ ticketId: "T-9002", stateName: "In QA" }), true);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(done, ["T-9001:Done", "T-9002:In QA"]);
+});
+
 test("inbox ingestion moves ticket and stamps dispatch: auto", () => {
   const dir = mkdtempSync(join(tmpdir(), "factory-inbox-"));
   try {

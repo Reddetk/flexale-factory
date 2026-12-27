@@ -63,8 +63,8 @@ export const STARTER_TICKET_DEFS = [
     type: "task",
     priority: "P2",
     title: "Acceptance: проверка и evidence",
-    owner: "qa",
-    area: "qa-manual-explorer-1",
+    owner: "product-manager",
+    area: "product-manager-product-owner",
     done_when: "docs/idea-starter-acceptance.md содержит строку 'IDEA acceptance ready'",
     mr_files: "docs/idea-starter-acceptance.md",
   },
@@ -354,10 +354,27 @@ export async function initProject({ root, workspace, name, key, apply = false, l
       const base = starterTicketBaseName(projectName, def);
       const existing = existingByBase.get(base);
       if (existing) {
-        const tid = /T-\d{4}/.exec(String(existing.name || ""))?.[0] || null;
+        const tid = /T-\d{4}/.exec(String(existing.name || ""))?.[0] || nextTicketId();
+        const labelNames = ["factory-auto", def.board === "kanban" ? "board:kanban" : "board:scrum", `type:${def.type}`, `priority:${def.priority}`];
+        const labelIds = labelNames.map((n) => structure.labels?.[n]).filter(Boolean);
+        const payload = starterIssuePayload({
+          ticketId: tid,
+          projectName,
+          identifier,
+          def,
+          stateId: states?.["To Do"] || null,
+          labelIds,
+        });
+        let synced = false;
+        try {
+          await plane.updateIssue(project.id, existing.id, { name: existing.name || payload.name, description_html: payload.description_html, labels: labelIds });
+          synced = true;
+        } catch (e) {
+          log(`[warn] starter ${def.key}: описание не обновлено (${e.message})`);
+        }
         starterTickets.push({ key: def.key, ticketId: tid, issueId: existing.id, module: def.module, cycle: def.cycle, board: def.board, title: base });
         starterLinks.push({ module: def.module, cycle: def.cycle, issueId: existing.id });
-        log(`[plane] starter ${def.key}: уже есть ${tid || existing.id} (${def.module} / ${def.cycle})`);
+        log(`[plane] starter ${def.key}: уже есть ${tid} (${def.module} / ${def.cycle})${synced ? " — описание/metadata синхронизированы" : ""}`);
         continue;
       }
       const ticketId = nextTicketId();

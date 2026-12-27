@@ -179,7 +179,7 @@ make test            # unit-тесты (Node >= 22)
   `planned_points: 81`, 5 элементов), артефакт `state/planning/S-01.json/.md`;
   `config/adrs.json` — ADR-0001/0002/0003 Accepted (+ документы в `team/adr/`, ADR-0002/0003
   опубликованы в Plane Project Pages live), `config/change-requests.json` — CR-001..003 proposed.
-  PBR-автодиспетчер не будит элементы `in_sprint`/`done` (75 тестов).
+  PBR-автодиспетчер не будит элементы `in_sprint`/`done` (93 теста).
 - **DoD-агент live + GitLab evidence**: `hireSlot` теперь сверяет модель/агента живой сессии с разрешённой и
   пересоздаёт сессию при расхождении (старая архивируется); `staff:ensure --only dod-agent --apply`
   пересоздал `dod-agent-dod-criteria` на `opencode-go/deepseek-v4.1-flash`. В `phaseAccept`
@@ -189,13 +189,23 @@ make test            # unit-тесты (Node >= 22)
   (ранее по T-0233 был advisory fail из-за расхождения репозиториев).
 - **Enforcement R-07** (`src/r07.mjs`, `Dispatcher.runPhase`, `tools/protocol_gate.py` стадии
   dor/plan, `FACTORY_ADRS_FILE`): архитектурный триггер без Accepted ADR блокирует фазу (`run.blocked`)
-  и гейт; ссылка `ADR-NNNN` в шапке/тикете/плане; self-test 10/10 + `test/r07.test.mjs` (86 тестов).
+  и гейт; ссылка `ADR-NNNN` в шапке/тикете/плане; self-test 10/10 + `test/r07.test.mjs` (93 теста).
+- **Надёжность webhook-событий** (`src/runner.mjs`): `createEventQueue` откладывает события
+  (`Done`/`In QA`), пришедшие пока тикет `busy`, и выполняет их сразу после освобождения (больше
+  не нужен ручной `dispatch --phase close`); `createSerialLock` сериализует `materializePlaneTicket`,
+  чтобы параллельные webhook-и не плодили дубли `T-ID`/mapping (исправлен инцидент с T-0237/T-0238/T-0239);
+  в webhook полное issue из Plane API даёт `name` для корректного T-ID; `project:init` синхронизирует
+  описание/metadata существующих starter-issue (включая `mr_files`).
 - **`project:init` IDEA**: создаёт 4 стартовых тикета по модулям в цикле S-01 + связи
   `moduleLinks=4/cycleLinks=4` (идемпотентно); в описании есть `owner/area/sprint/done_when/mr_files`;
   `materializePlaneTicket` тянет полное issue из Plane API, сохраняет эти поля и пишет локальный тикет;
   watch-цикл `serve` исполняет IDEA-тикет при переходе `In Dev` → `build`. Live T-0236 прошёл
   полный цикл: build → авто-ветка `T-0236-auto` / GitLab MR !4 → merge → In QA → accept (QA evidence,
-  DoD pass с GitLab evidence) → Done → close; Project Page обновлена.
+  DoD pass с GitLab evidence) → Done → close; Project Page обновлена. `T-0237` (acceptance)
+  прошёл build → авто-MR !5 → merge → In QA → accept → Done, а `Done → close` сработал
+  автоматически через event queue (без ручного `dispatch --phase close`); DoD по T-0237 —
+  advisory fail только из-за исторического несоответствия owner/plan (QA сам себя проверял),
+  в стартовом шаблоне acceptance owner исправлен на `product-manager`, reviewer — QA.
 - **Bootstrap локального Plane** (`src/plane-local.mjs`, `plane:up [--apply]`, `make plane-up`):
   идемпотентно проверяет/поднимает контейнеры (`setup.sh install/start`), правит `plane.env`
   (`localhost:8088`, `WEBHOOK_ALLOWED_HOSTS`, секреты), через ORM обеспечивает admin/workspace/

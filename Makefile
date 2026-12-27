@@ -7,7 +7,7 @@ PORT ?= 4310
 HOST ?= 0.0.0.0
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor check check-offline check-live test workspace-init workspace-check hire-dry hire catalog-snapshot serve dispatch ingest clean plane-status plane-bootstrap plane-bootstrap-apply project-init project-init-apply up status autostart pbr-tick ceremonies-run ceremonies-artifacts vision-validate vision-tick estimation-tick gitlab-mr gitlab-merge
+.PHONY: help doctor check check-offline check-live test workspace-init workspace-check hire-dry hire catalog-snapshot serve dispatch ingest clean plane-status plane-bootstrap plane-bootstrap-apply project-init project-init-apply up status autostart pbr-tick ceremonies-run ceremonies-artifacts vision-validate vision-tick estimation-tick gitlab-mr gitlab-merge plane-up
 
 help:
 	@echo "Flexale factory targets:"
@@ -105,6 +105,9 @@ plane-bootstrap:
 
 plane-bootstrap-apply:
 	$(NODE) src/cli.mjs plane:bootstrap --apply
+
+plane-up:
+	$(NODE) src/cli.mjs plane:up --apply
 
 project-init:
 	$(NODE) src/cli.mjs project:init --name "$(NAME)" --key "$(KEY)"

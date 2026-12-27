@@ -17,6 +17,7 @@ import { runCeremoniesTick, validateCeremonyArtifacts } from "./ceremonies-auto.
 import { visionTick, listDiagramSpecs, validateDiagramSpec } from "./vision.mjs";
 import { estimationTick } from "./estimation.mjs";
 import { ensureBranchAndMr, mergeMr, ticketMrFiles } from "./gitlab-auto.mjs";
+import { bootstrapLocalPlane } from "./plane-local.mjs";
 import { PlanePagesClient, planePagesConfigFromEnv } from "./plane-pages.mjs";
 import { validateBacklog, scoreItem, planSprint } from "./backlog.mjs";
 import { validateChangeRequests } from "./change-requests.mjs";
@@ -1013,6 +1014,22 @@ function loadPlaneContext(flags) {
   return { factory, planeCfg, client, cfg, workspace, workplaces, boards };
 }
 
+async function cmdPlaneUp(flags) {
+  try {
+    const res = await bootstrapLocalPlane({
+      root: ROOT,
+      apply: flags.apply === true,
+      log: (m) => console.log(m),
+    });
+    if (res.dry) console.log("[dry] plane:up: добавь --apply, чтобы поднять/проверить локальный Plane и .env");
+    else console.log(`[ok] plane:up: ${res.baseUrl} workspace=${res.workspace}, project=${res.project}, admin=${res.adminEmail}, webhook=${res.webhookId}${res.webhookCreated ? " (создан)" : ""}, containersStarted=${res.containersStarted}, apiKeyCreated=${res.apiKeyCreated}`);
+    return 0;
+  } catch (e) {
+    console.log(`[FAIL] plane:up: ${e.message}`);
+    return 1;
+  }
+}
+
 async function cmdProjectInit(flags) {
   if (!flags.name || !flags.key) {
     console.log("[FAIL] нужны --name <Имя проекта> и --key <KEY> (например, --name Idea --key IDEA)");
@@ -1215,6 +1232,7 @@ else if (cmd === "ceremonies:check") code = cmdCeremoniesCheck(flags);
 else if (cmd === "refinement:check") code = cmdRefinementCheck(flags);
 else if (cmd === "refinement:board") code = cmdRefinementBoard(flags);
 else if (cmd === "plane:status") code = await cmdPlaneStatus(flags);
+else if (cmd === "plane:up") code = await cmdPlaneUp(flags);
 else if (cmd === "plane:bootstrap") code = await cmdPlaneBootstrap(flags);
 else if (cmd === "project:init") code = await cmdProjectInit(flags);
 else if (cmd === "workplaces:list") code = cmdWorkplacesList(flags);

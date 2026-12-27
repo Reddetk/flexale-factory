@@ -191,6 +191,14 @@ make test            # unit-тесты (Node >= 22)
   `moduleLinks=4/cycleLinks=4` (идемпотентно); `materializePlaneTicket` тянет полное issue из Plane API,
   сохраняет `owner/area/sprint/done_when/mr_files` из HTML-описания и пишет локальный тикет;
   watch-цикл `serve` исполняет IDEA-тикет при переходе `In Dev` → `build` (live T-0236).
+- **Bootstrap локального Plane** (`src/plane-local.mjs`, `plane:up [--apply]`, `make plane-up`):
+  идемпотентно проверяет/поднимает контейнеры (`setup.sh install/start`), правит `plane.env`
+  (`localhost:8088`, `WEBHOOK_ALLOWED_HOSTS`, секреты), через ORM обеспечивает admin/workspace/
+  `APIToken`/`Webhook` (`issue=true`), обновляет `.env` (секреты не логируются), запускает
+  `plane:bootstrap --apply` + `plane:status`; `importTickets` не импортирует тикет, уже
+  принадлежащий другому Plane-проекту (IDEA). Live 2026-12-27: повторный запуск —
+  `webhook=8be59823… (обновлён)`, `plane:bootstrap создано 0, пропущено 219`, `plane:status ok`
+  (`issues=218`); 91 unit-тест (включая fake `setup.sh start` и миграцию `.env`).
 - `src/pbr.mjs` — **PBR-автодиспетчер** (`pbrAuto` в `serve`, `pbr:tick`): будит New/Refining/Review/Ready
   ответственные слоты (researcher/BA/SA+architect/PM), применяет JSON-решение с валидацией
   `refinement.json`; live на тестовом PB-902: `Refining→Review→Ready→Refining`.

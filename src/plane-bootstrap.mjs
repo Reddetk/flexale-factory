@@ -397,6 +397,11 @@ export async function importTickets({
     const labelIds = ticketLabelIds(fields, board, labels);
     const prev = mapping.tickets[ticketId];
     const existingIssue = existing.get(ticketId);
+    if (prev && prev.projectId && prev.projectId !== project.id) {
+      // Тикет уже принадлежит другому Plane-проекту (например, IDEA) — в этот проект не импортируем.
+      skipped++;
+      continue;
+    }
     if (prev && prev.projectId === project.id && prev.issueId && prev.board) {
       if (apply && labelIds.length && existingIssue) {
         const cur = (existingIssue.labels || []).map((x) => (typeof x === "string" ? x : x?.id)).filter(Boolean).sort();

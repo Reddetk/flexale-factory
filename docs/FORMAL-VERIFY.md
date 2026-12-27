@@ -90,3 +90,5 @@ PDD_KIT_CMD=/path/to/pdd-kit node src/cli.mjs formal:check --ticket T-9001 --wor
 Эксперимент `experiments/formal-verify/` сравнивает работу агента **без** и **с** formal-verify
 на задаче `T-9001` (transition guard). Результаты и протокол — в
 `experiments/formal-verify/RESULTS.md`; сырые данные — `experiments/formal-verify/results/`.
+Оценка эффекта по реальной истории OpenCode-сессий — в
+`experiments/formal-verify/REAL-WORLD-ASSESSMENT.md`.

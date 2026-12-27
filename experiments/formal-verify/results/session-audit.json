@@ -1,0 +1,302 @@
+{
+  "generated_at": "2026-12-27T21:56:37.359936+00:00",
+  "db": "C:\\Users\\stimy/.local/share/opencode/opencode.db",
+  "sessions_total": 932,
+  "sessions_human_approx": 89,
+  "sessions_automated_approx": 843,
+  "user_messages_human_approx": 1307,
+  "human_followups_total": 1208,
+  "correction_followups_total": 309,
+  "correction_sessions": 40,
+  "repeat_correction_sessions": 29,
+  "correction_session_share": 0.4494,
+  "formal_topic_sessions": 51,
+  "formal_topic_share": 0.573,
+  "formal_correction_sessions": 36,
+  "formal_correction_share_of_correction": 0.9,
+  "topics": {
+    "state_gate_flow": 37,
+    "auth_security": 38,
+    "data_contract": 30,
+    "money_pricing": 23,
+    "concurrency": 24,
+    "ui_frontend": 31,
+    "docs_text": 40
+  },
+  "topics_in_correction_sessions": {
+    "state_gate_flow": 29,
+    "auth_security": 30,
+    "data_contract": 27,
+    "money_pricing": 22,
+    "concurrency": 21,
+    "ui_frontend": 26,
+    "docs_text": 30
+  },
+  "formal_topic_combinations": [
+    [
+      [
+        "auth_security",
+        "concurrency",
+        "data_contract",
+        "money_pricing",
+        "state_gate_flow"
+      ],
+      14
+    ],
+    [
+      [
+        "auth_security"
+      ],
+      8
+    ],
+    [
+      [
+        "state_gate_flow"
+      ],
+      6
+    ],
+    [
+      [
+        "auth_security",
+        "concurrency",
+        "data_contract",
+        "state_gate_flow"
+      ],
+      3
+    ],
+    [
+      [
+        "data_contract",
+        "state_gate_flow"
+      ],
+      3
+    ],
+    [
+      [
+        "auth_security",
+        "data_contract",
+        "money_pricing",
+        "state_gate_flow"
+      ],
+      3
+    ],
+    [
+      [
+        "auth_security",
+        "money_pricing",
+        "state_gate_flow"
+      ],
+      2
+    ],
+    [
+      [
+        "auth_security",
+        "data_contract",
+        "money_pricing"
+      ],
+      2
+    ],
+    [
+      [
+        "auth_security",
+        "concurrency",
+        "state_gate_flow"
+      ],
+      2
+    ],
+    [
+      [
+        "auth_security",
+        "concurrency",
+        "data_contract",
+        "money_pricing"
+      ],
+      1
+    ],
+    [
+      [
+        "auth_security",
+        "concurrency",
+        "money_pricing",
+        "state_gate_flow"
+      ],
+      1
+    ],
+    [
+      [
+        "concurrency",
+        "data_contract",
+        "state_gate_flow"
+      ],
+      1
+    ]
+  ],
+  "code_sessions": {
+    "sessions": 43,
+    "user_messages": 740,
+    "followups": 687,
+    "correction_followups": 220,
+    "correction_sessions": 21,
+    "correction_session_share": 0.4884,
+    "correction_followup_share": 0.3202
+  },
+  "top_directories_human": [
+    [
+      "C:/Users/stimy/career-ops",
+      17
+    ],
+    [
+      "D:/stimy/Documents/andersen",
+      15
+    ],
+    [
+      "C:/Users/stimy/Documents/Проект по умолчанию",
+      11
+    ],
+    [
+      "D:/stimy/Documents/dev/AIAutomat/ai-dev-system",
+      10
+    ],
+    [
+      "D:/stimy/Documents/study/Diplom",
+      10
+    ],
+    [
+      "D:/stimy/Documents/study/saymo_flutter",
+      6
+    ],
+    [
+      "D:/stimy/Documents/dev/AIAutomat",
+      5
+    ],
+    [
+      "D:/stimy/Documents/andersen/jira-gitlab-integration",
+      4
+    ],
+    [
+      "C:/Users/stimy",
+      3
+    ],
+    [
+      "D:/stimy/Documents/dev/SayMo",
+      2
+    ],
+    [
+      "D:/stimy/Documents/dev/SayMo/SayMoDev",
+      2
+    ],
+    [
+      "D:/stimy/Documents/dev/AIAutomat/ai-dev-system/language-checker",
+      1
+    ]
+  ],
+  "tool_total": 45140,
+  "tool_errors": 1980,
+  "tool_error_rate": 0.0439,
+  "tool_error_sessions": 431,
+  "tool_status": {
+    "error": 811,
+    "completed": 44327,
+    "running": 2
+  },
+  "tool_top": [
+    [
+      "ctx_execute",
+      11611
+    ],
+    [
+      "shell",
+      9872
+    ],
+    [
+      "read",
+      7806
+    ],
+    [
+      "execute",
+      6470
+    ],
+    [
+      "edit",
+      4033
+    ],
+    [
+      "write",
+      2047
+    ],
+    [
+      "subagent",
+      844
+    ],
+    [
+      "ctx_search",
+      782
+    ],
+    [
+      "grep",
+      598
+    ],
+    [
+      "glob",
+      272
+    ],
+    [
+      "websearch",
+      254
+    ],
+    [
+      "webfetch",
+      196
+    ]
+  ],
+  "tool_error_top": [
+    [
+      "shell",
+      1368
+    ],
+    [
+      "read",
+      258
+    ],
+    [
+      "ctx_execute",
+      105
+    ],
+    [
+      "edit",
+      96
+    ],
+    [
+      "webfetch",
+      88
+    ],
+    [
+      "websearch",
+      28
+    ],
+    [
+      "grep",
+      9
+    ],
+    [
+      "execute",
+      8
+    ],
+    [
+      "write",
+      7
+    ],
+    [
+      "subagent",
+      7
+    ],
+    [
+      "skill",
+      2
+    ],
+    [
+      "question",
+      1
+    ]
+  ]
+}

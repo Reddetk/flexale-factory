@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { ensureBranchAndMr, ticketMrFiles } from "./gitlab-auto.mjs";
+import { ensureBranchAndMr, getMrEvidence, ticketMrFiles } from "./gitlab-auto.mjs";
 import { checkR07 } from "./r07.mjs";
 
 export function parseFrontMatter(text) {
@@ -141,6 +141,17 @@ export function phaseForState(state, map = {}) {
     if (k.toLowerCase() === s) return v;
   }
   return null;
+}
+
+export function buildDodPrompt({ ticketId, dodSlotId, mrEvidence = null }) {
+  const evidence = mrEvidence ? JSON.stringify(mrEvidence).slice(0, 2500) : "MR evidence не передан (MR не создавался или недоступен)";
+  return [
+    `FACTORY-DOD {"ticket":"${ticketId}","slot":"${dodSlotId}","stage":"dod-check"}`,
+    "Проверь Definition of Done по config/criteria/dod.json (team/criteria/dod.json): AC закрыты, evidence с командами/результатами/датой, reviewed_by ≠ owner, verifier pass, контракт/секреты/хвосты. Не меняй state тикета.",
+    "Если в проекте отдельный GitLab-проект для авто-ветки/MR (локальный workspace git может быть другим репозиторием), оценивай D-09 (ветка/MR) и D-04 (diff) по переданным фактам GitLab MR ниже, а не по локальному git workspace.",
+    `GitLab MR evidence: ${evidence}`,
+    "Ответь коротко: pass/fail и чего не хватает (advisory).",
+  ].join("\n");
 }
 
 function pluralSteps(steps) {
@@ -554,15 +565,18 @@ export class Dispatcher {
         const dodSlotId = this.factory.dodSlot || "dod-agent-dod-criteria";
         try {
           const dod = this.requireActiveSlot(dodSlotId);
-          const dodReply = await this.ask(
-            dod.sessionID,
-            [
-              `FACTORY-DOD {"ticket":"${ticketId}","slot":"${dodSlotId}","stage":"dod-check"}`,
-              "Проверь Definition of Done по config/criteria/dod.json (team/criteria/dod.json): AC закрыты, evidence с командами/результатами/датой, reviewed_by ≠ owner, verifier pass, контракт/секреты/хвосты. Не меняй state тикета.",
-              "Ответь коротко: pass/fail и чего не хватает (advisory).",
-            ].join("\n"),
-          );
-          this.log(`[accept] ${ticketId}: dod-agent — ${String(dodReply).replace(/\s+/g, " ").slice(0, 160)}`);
+          let mrEvidence = null;
+          const runState = this.readRun(ticketId);
+          if (runState.gitlab?.iid) {
+            try {
+              mrEvidence = await getMrEvidence({ iid: runState.gitlab.iid });
+            } catch (e) {
+              this.log(`[accept] ${ticketId}: GitLab MR evidence не получен (${e.message})`);
+              mrEvidence = runState.gitlab;
+            }
+          }
+          const dodReply = await this.ask(dod.sessionID, buildDodPrompt({ ticketId, dodSlotId, mrEvidence }));
+          this.log(`[accept] ${ticketId}: dod-agent — ${String(dodReply).replace(/\s+/g, " ").slice(0, 220)}`);
         } catch (e) {
           this.log(`[accept] ${ticketId}: dod-agent не вызван (${e.message})`);
         }

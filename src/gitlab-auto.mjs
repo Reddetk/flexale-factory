@@ -153,6 +153,44 @@ export async function ensureBranchAndMr({
   };
 }
 
+// Факты MR из GitLab API для DoD/приёмки: состояние, коммит, файлы/диффы.
+export async function getMrEvidence({ iid, env = process.env, fetchImpl = fetch }) {
+  const cfg = gitlabConfig(env);
+  if (!cfg.token || !cfg.projectId) throw new Error("GITLAB_TOKEN/GITLAB_PROJECT_ID не заданы");
+  const n = Number(iid);
+  if (!Number.isInteger(n) || n < 1) throw new Error("нужен номер MR (iid)");
+  const mr = await gl(cfg, "GET", projectPath(cfg, `/merge_requests/${n}`), undefined, fetchImpl);
+  let changes = [];
+  try {
+    const ch = await gl(cfg, "GET", projectPath(cfg, `/merge_requests/${n}/changes`), undefined, fetchImpl);
+    changes = (ch?.changes || []).map((c) => ({
+      path: c.new_path,
+      old_path: c.old_path,
+      action: c.new_file ? "create" : c.deleted_file ? "delete" : c.renamed_file ? "rename" : "update",
+      diff: String(c.diff || "").slice(0, 600),
+    }));
+  } catch {
+    try {
+      const diffs = await gl(cfg, "GET", projectPath(cfg, `/merge_requests/${n}/diffs?per_page=20`), undefined, fetchImpl);
+      changes = (Array.isArray(diffs) ? diffs : []).map((d) => ({ path: d.new_path, old_path: d.old_path, diff: String(d.diff || "").slice(0, 600) }));
+    } catch {
+      /* список файлов не критичен для вердикта */
+    }
+  }
+  return {
+    iid: n,
+    state: mr.state,
+    title: mr.title,
+    url: mr.web_url || mr.url || "",
+    source_branch: mr.source_branch,
+    target_branch: mr.target_branch,
+    merged_at: mr.merged_at || null,
+    merge_commit_sha: mr.merge_commit_sha || null,
+    sha: mr.sha || null,
+    changes,
+  };
+}
+
 export async function mergeMr({ iid, env = process.env, fetchImpl = fetch }) {
   const cfg = gitlabConfig(env);
   if (!cfg.token || !cfg.projectId) throw new Error("GITLAB_TOKEN/GITLAB_PROJECT_ID не заданы");

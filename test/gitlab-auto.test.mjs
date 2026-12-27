@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ensureBranchAndMr, mergeMr, ticketMrFiles } from "../src/gitlab-auto.mjs";
+import { ensureBranchAndMr, mergeMr, getMrEvidence, ticketMrFiles } from "../src/gitlab-auto.mjs";
+import { buildDodPrompt } from "../src/dispatch.mjs";
 
 function fakeGitlab() {
   const branches = new Map([["main", { name: "main" }]]);
@@ -53,6 +54,9 @@ function fakeGitlab() {
     if (method === "GET" && /^\/merge_requests\/\d+$/.test(p)) {
       const mr = mrs.get(Number(p.split("/").pop()));
       return mr ? ok(mr) : err(404, "not found");
+    }
+    if (method === "GET" && /^\/merge_requests\/\d+\/changes$/.test(p)) {
+      return ok({ iid: Number(p.split("/")[2]), changes: [{ old_path: "docs/e2e.md", new_path: "docs/e2e.md", new_file: true, diff: "@@ -0,0 +1 @@\n+factory E2E OK" }] });
     }
     if (method === "PUT" && /^\/merge_requests\/\d+\/merge$/.test(p)) {
       const mr = mrs.get(Number(p.split("/")[2]));
@@ -110,6 +114,18 @@ test("ensureBranchAndMr creates branch, commits deliverable, opens MR; idempoten
     const m2 = await mergeMr({ iid: 1, env, fetchImpl: gl.fetchImpl });
     assert.equal(m2.state, "merged");
     assert.equal(m2.already, true);
+    // DoD evidence из GitLab: состояние merged + файл/дифф изменения
+    const ev = await getMrEvidence({ iid: 1, env, fetchImpl: gl.fetchImpl });
+    assert.equal(ev.iid, 1);
+    assert.equal(ev.state, "merged");
+    assert.equal(ev.source_branch, "T-9001-auto");
+    assert.equal(ev.changes[0].path, "docs/e2e.md");
+    assert.equal(ev.changes[0].action, "create");
+    assert.match(ev.changes[0].diff, /factory E2E OK/);
+    const dbg = buildDodPrompt({ ticketId: "T-9001", dodSlotId: "dod-agent-dod-criteria", mrEvidence: ev });
+    assert.match(dbg, /FACTORY-DOD.*T-9001/);
+    assert.match(dbg, /GitLab MR evidence:.*"state":"merged"/);
+    assert.match(dbg, /D-09/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

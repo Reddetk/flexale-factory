@@ -27,6 +27,7 @@ export const STARTER_TICKET_DEFS = [
     owner: "product-manager",
     area: "product-manager-product-owner",
     done_when: "docs/idea-starter-discovery.md содержит строку 'IDEA discovery ready'",
+    mr_files: "docs/idea-starter-discovery.md",
   },
   {
     key: "architecture",
@@ -39,6 +40,7 @@ export const STARTER_TICKET_DEFS = [
     owner: "architect",
     area: "architect-solution",
     done_when: "docs/idea-starter-architecture.md содержит строку 'IDEA architecture ready'",
+    mr_files: "docs/idea-starter-architecture.md",
   },
   {
     key: "implementation",
@@ -51,6 +53,7 @@ export const STARTER_TICKET_DEFS = [
     owner: "backend-dev",
     area: "backend-dev-auth",
     done_when: "docs/idea-starter-implementation.md содержит строку 'IDEA implementation ready'",
+    mr_files: "docs/idea-starter-implementation.md",
   },
   {
     key: "acceptance",
@@ -63,6 +66,7 @@ export const STARTER_TICKET_DEFS = [
     owner: "qa",
     area: "qa-manual-explorer-1",
     done_when: "docs/idea-starter-acceptance.md содержит строку 'IDEA acceptance ready'",
+    mr_files: "docs/idea-starter-acceptance.md",
   },
 ];
 
@@ -103,6 +107,7 @@ export function starterIssuePayload({ ticketId, projectName, identifier, def, st
     `area: ${def.area}`,
     `sprint: ${def.cycle}`,
     `done_when: ${def.done_when}`,
+    ...(def.mr_files ? [`mr_files: ${def.mr_files}`] : []),
     "",
     `Стартовый тикет проекта ${projectName} (${identifier}): модуль ${def.module}, цикл ${def.cycle}.`,
     "Материализуется в workspace при переходе в работу и исполняется watch-циклом фабрики.",

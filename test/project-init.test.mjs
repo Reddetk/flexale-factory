@@ -73,6 +73,7 @@ test("starter tickets: cover all starter modules + cycle S-01, valid owner/area 
   assert.match(p.description_html, /owner: backend-dev/);
   assert.match(p.description_html, /area: backend-dev-auth/);
   assert.match(p.description_html, /done_when: docs\/idea-starter-implementation\.md/);
+  assert.match(p.description_html, /mr_files: docs\/idea-starter-implementation\.md/);
   assert.equal(starterTicketBaseName("Idea", STARTER_TICKET_DEFS[0]), "Idea: Discovery: пользователи, проблема, AC");
 });
 

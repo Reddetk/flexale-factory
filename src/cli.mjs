@@ -389,7 +389,7 @@ async function cmdGitlabMr(positional, flags) {
     console.log("[FAIL] нужен T-NNNN: gitlab:mr T-0233 [--apply] [--files a.md,b.md]");
     return 1;
   }
-  const { workspace } = await buildDispatcherContext(flags);
+  const { workspace, dispatcher } = await buildDispatcherContext(flags);
   const tp = resolve(workspace, "team", "tickets", `${ticketId}.md`);
   if (!existsSync(tp)) {
     console.log(`[FAIL] нет тикета ${tp}`);
@@ -414,6 +414,9 @@ async function cmdGitlabMr(positional, flags) {
       description: [`Тикет ${ticketId}: ${fm.title || ""}`, fm.done_when ? `Критерий: ${fm.done_when}` : "", `Файлы: ${files.join(", ")}`].filter(Boolean).join("\n"),
       log: (m) => console.log(m),
     });
+    const run = dispatcher.readRun(ticketId);
+    run.gitlab = mr;
+    dispatcher.writeRun(run);
     console.log(`[ok] gitlab:mr ${ticketId}: branch=${mr.branch}, MR !${mr.iid} ${mr.url}${mr.createdMr ? " (создан)" : " (существовал)"}, commits=${mr.commits}`);
     return 0;
   } catch (e) {

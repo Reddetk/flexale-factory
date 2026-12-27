@@ -38,7 +38,7 @@ export function validateSprints(sprintsCfg, sprintTypesCfg, backlogCfg) {
     if (!sp.type || !t) errors.push(`${id}: неизвестный тип спринта ${sp.type}`);
     if (!sp.goal || typeof sp.goal !== "string") errors.push(`${id}: нет goal (у спринта должна быть цель)`);
     if (!STATUSES.includes(sp.status)) errors.push(`${id}: status ${sp.status} (planned|active|closed)`);
-    if (typeof sp.capacity_h !== "number" || !(sp.capacity_h > 0)) errors.push(`${id}: capacity_h должен быть >0`);
+    if (typeof sp.capacity_sp !== "number" || !(sp.capacity_sp > 0)) errors.push(`${id}: capacity_sp должен быть >0 (ёмкость спринта в story points)`);
     const seen = new Set();
     for (const pbId of sp.items || []) {
       if (seen.has(pbId)) errors.push(`${id}: элемент ${pbId} дублируется`);
@@ -52,6 +52,7 @@ export function validateSprints(sprintsCfg, sprintTypesCfg, backlogCfg) {
       if (it.sprint !== sp.id || !["in_sprint", "done"].includes(it.status)) {
         errors.push(`${id}: ${pbId} в бэклоге должен иметь sprint=${sp.id} и status in_sprint|done`);
       }
+      if (typeof it.points !== "number" || !(it.points > 0)) errors.push(`${id}: ${pbId} должен иметь story points (points)`);
     }
   }
   return { ok: errors.length === 0, errors, stats: { sprints: (sprintsCfg.sprints || []).length } };

@@ -24,7 +24,7 @@
 2. **DEEP**: верхний элемент (order 1) обязан быть `ready` (не `new/refining`); у каждого элемента оценка и приоритет.
 3. **Скоринг**: `priority.method` = `wsjf` (costOfDelay / jobSize) или `rice` ((reach × impact × confidence) / effort); валидатор считает score сам.
 4. **Связь с эпик-матрицей**: story-элемент обязан ссылаться на существующую story из `config/epics.json` с AC; epic совпадает; role/area — валидный слот должности.
-5. **Sprint Planning**: `backlog:plan` берёт `ready`-элементы строго по `order`, пока `estimate` помещается в ёмкость; распределяет по слотам (`area`); по `--apply` пишет `status: in_sprint`, `sprint: S-NN` в бэклог, синхронизирует story в эпик-матрице и создаёт `state/planning/S-NN.json`.
+5. **Sprint Planning**: `backlog:plan` берёт `ready`-элементы строго по `order`, пока `points` (story points, шкала `config/estimation.json`) помещается в ёмкость `capacity_per_sprint_sp`/`capacity_sp` (2000 SP = спринт); элементы без `points` пропускаются с причиной «нужна кросс-эстимация» (`estimation:tick --apply`: 3 эталонные задачи + независимые голоса BA/SA/architect/PM → медиана). Распределяет по слотам (`area`); по `--apply` пишет `status: in_sprint`, `sprint: S-NN` в бэклог, синхронизирует story в эпик-матрице и создаёт `state/planning/S-NN.json`.
 6. **DoR-контроль**: элемент уходит в спринт только `ready` и после DoR-гейтов; DoD — только перед MR; `Done` — после приёмки.
 
 ## Команды

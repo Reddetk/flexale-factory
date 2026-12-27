@@ -9,11 +9,13 @@ export const REQUIRED_FILES = [
   "team/templates/plan.md",
   "team/adr/PRINCIPLES.md",
   "team/adr/ADR-0000-template.md",
+  "team/estimation.md",
   "team/criteria/dor.json",
   "team/criteria/dod.json",
   "tools/protocol_gate.py",
   "tools/ticket_lint.py",
   "tools/plan_lint.py",
+  "tools/vision_render.py",
 ];
 export const REQUIRED_DIRS = ["team/tickets", "team/plans", "team/frames", "team/adr"];
 

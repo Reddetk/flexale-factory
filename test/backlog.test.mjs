@@ -19,7 +19,7 @@ const epics = {
   ],
 };
 const baseBacklog = () => ({
-  capacity_per_sprint_h: 4,
+  capacity_per_sprint_sp: 4,
   items: [
     {
       id: "PB-001",
@@ -27,7 +27,7 @@ const baseBacklog = () => ({
       type: "story",
       title: "Логин",
       status: "ready",
-      estimate: 3,
+      points: 3,
       priority: { method: "wsjf", costOfDelay: 9, jobSize: 3 },
       epic: "E-01",
       story: "US-01.1",
@@ -42,7 +42,7 @@ const baseBacklog = () => ({
       type: "bug",
       title: "Фикс",
       status: "ready",
-      estimate: 2,
+      points: 2,
       priority: { method: "rice", reach: 100, impact: 3, confidence: 0.8, effort: 4 },
       role: "dev",
       area: "dev-auth",
@@ -89,6 +89,27 @@ test("rejects non-contiguous order, duplicate story, unknown priority, unrefined
   }
 });
 
+test("story points: optional for ready, required for in_sprint/done, only Fibonacci scale", () => {
+  const b = baseBacklog();
+  delete b.items[0].points;
+  assert.equal(validateBacklog(b, epics, workplaces).ok, true, "ready без points допустим до кросс-эстимации");
+  const badScale = baseBacklog();
+  badScale.items[0].points = 4;
+  assert.match(validateBacklog(badScale, epics, workplaces).errors.join(" "), /шкалы story points/);
+  const inSprint = baseBacklog();
+  inSprint.items[0].status = "in_sprint";
+  inSprint.items[0].sprint = "S-01";
+  delete inSprint.items[0].points;
+  assert.match(validateBacklog(inSprint, epics, workplaces).errors.join(" "), /требует points/);
+  // unestimated ready items are skipped by planning with an explicit reason
+  const unestimated = baseBacklog();
+  delete unestimated.items[0].points;
+  const plan = planSprint({ backlog: unestimated, epics, sprint: "S-114", capacity: 5, apply: false });
+  assert.deepEqual(plan.selected.map((x) => x.id), ["PB-002"]);
+  assert.match(plan.skipped.find((x) => x.id === "PB-001").reason, /нужна кросс-эстимация/);
+  assert.equal(plan.used, 2);
+});
+
 test("sprint planning takes ready items in backlog order within capacity", () => {
   const plan = planSprint({ backlog: baseBacklog(), epics, sprint: "S-114", capacity: 3, apply: false });
   assert.deepEqual(plan.selected.map((x) => x.id), ["PB-001"]);
@@ -102,4 +123,8 @@ test("sprint planning takes ready items in backlog order within capacity", () =>
   assert.equal(applied.backlog.items[0].sprint, "S-114");
   assert.equal(applied.epics.epics[0].stories[0].sprint, "S-114");
   assert.deepEqual(Object.keys(applied.bySlot), ["dev-auth"]);
+  // default capacity comes from backlog.capacity_per_sprint_sp
+  const big = planSprint({ backlog: baseBacklog(), epics, sprint: "S-114", apply: false });
+  assert.equal(big.capacity, 4);
+  assert.deepEqual(big.selected.map((x) => x.id), ["PB-001"]);
 });

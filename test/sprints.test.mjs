@@ -19,12 +19,12 @@ const crs = {
   ],
 };
 const item = (id, order, type, extra = {}) => ({
-  id, order, type, title: id, status: "ready", estimate: 2,
+  id, order, type, title: id, status: "ready", points: 2,
   priority: { method: "wsjf", costOfDelay: 4, jobSize: 2 },
   role: "dev", area: "dev-auth", sprint: null, tickets: [], ...extra,
 });
 const backlog = () => ({
-  capacity_per_sprint_h: 4,
+  capacity_per_sprint_sp: 4,
   items: [item("PB-001", 1, "story", { story: "US-01.1" }), item("PB-002", 2, "bug")],
 });
 const epicsWithStory = {
@@ -48,7 +48,7 @@ test("change request registry: valid approved CR, rejects bad kind/status/approv
 
 test("sprint types and sprint registry: goal, type, allowed item types", () => {
   assert.equal(validateSprintTypes(types).ok, true);
-  const sp = { sprints: [{ id: "S-114", type: "feature", goal: "Фичи", status: "planned", capacity_h: 4, items: ["PB-001"] }] };
+  const sp = { sprints: [{ id: "S-114", type: "feature", goal: "Фичи", status: "planned", capacity_sp: 4, items: ["PB-001"] }] };
   const bl = { items: [{ ...item("PB-001", 1, "story", { story: "US-01.1", status: "in_sprint", sprint: "S-114" }) }] };
   assert.equal(validateSprints(sp, types, bl).ok, true);
   // bug in feature sprint is not allowed
@@ -64,11 +64,15 @@ test("sprint types and sprint registry: goal, type, allowed item types", () => {
   const notIn = structuredClone(sp);
   notIn.sprints[0].items = ["PB-001"];
   assert.equal(validateSprints(notIn, types, { items: [{ ...bl.items[0], sprint: null, status: "ready" }] }).ok, false);
+  // sprint item without story points is rejected
+  const noPoints = structuredClone(bl);
+  delete noPoints.items[0].points;
+  assert.match(validateSprints(sp, types, noPoints).errors.join(" "), /story points/);
 });
 
 test("change_request backlog item requires CR reference; planSprint filters by sprint type", () => {
   const bl = {
-    capacity_per_sprint_h: 10,
+    capacity_per_sprint_sp: 10,
     items: [
       item("PB-001", 1, "story", { story: "US-01.1" }),
       item("PB-002", 2, "change_request", { changeRequest: "CR-01" }),

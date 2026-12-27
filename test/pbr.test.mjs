@@ -50,7 +50,7 @@ test("PBR tick wakes BA in Refining, applies decision, persists seen, second tic
     mkdirSync(join(dir, "state"), { recursive: true });
     writeFileSync(join(dir, "config", "workplaces.json"), JSON.stringify(workplaces));
     writeFileSync(join(dir, "config", "refinement.json"), JSON.stringify(refinement));
-    writeFileSync(join(dir, "config", "backlog.json"), JSON.stringify({ items: [{ id: "PB-001", order: 1, title: "PBR test", type: "task", status: "refining", refinement: "Refining", estimate: 1, priority: { method: "wsjf", costOfDelay: 2, jobSize: 1 }, role: "business-analyst", area: "business-analyst-bpmn-processes" }] }));
+    writeFileSync(join(dir, "config", "backlog.json"), JSON.stringify({ items: [{ id: "PB-001", order: 1, title: "PBR test", type: "task", status: "refining", refinement: "Refining", points: 1, priority: { method: "wsjf", costOfDelay: 2, jobSize: 1 }, role: "business-analyst", area: "business-analyst-bpmn-processes" }] }));
     const calls = [];
     const dispatcher = {
       root: dir,

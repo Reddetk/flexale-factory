@@ -48,5 +48,9 @@
   "pbrPollMs": 30000,
   "pbrAuto": true,
   "ceremoniesPollMs": 300000,
-  "ceremoniesAuto": true
+  "ceremoniesAuto": true,
+  "visionPollMs": 60000,
+  "visionAuto": true,
+  "estimationPollMs": 120000,
+  "estimationAuto": true
 }

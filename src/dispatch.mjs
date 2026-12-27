@@ -247,9 +247,9 @@ export class Dispatcher {
     }
     throw new Error(`не выбран слот: укажи area=<slot-id> или owner=<слот или позиция с 1 слотом> (owner=${rawOwner || "?"})`);
   }
-  async ask(sessionID, text) {
+  async ask(sessionID, text, files = null) {
     const since = Date.now() - 1000;
-    await this.client.prompt(sessionID, text);
+    await this.client.prompt(sessionID, text, files);
     for (let i = 0; i < 5; i++) {
       await this.client.waitSession(sessionID);
       const msgs = await this.client.messages(sessionID);

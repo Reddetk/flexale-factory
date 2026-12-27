@@ -1,13 +1,13 @@
 {
-  "$comment": "Скрам-церемонии. PBR = Product Backlog Refinement — церемония (не тип спринта). Обязательные: Sprint Planning, Product Backlog Refinement, Sprint Review, Retrospective; Daily Scrum опционален для асинхронной фабрики. Спринт-типы ссылаются на id церемоний.",
+  "$comment": "Скрам-церемонии фабрики LLM-агентов. Daily Scrum не автоматизируется: агенты не люди, статус виден в Plane/state/runs. Обязательные: Sprint Planning, Product Backlog Refinement, Sprint Review, Retrospective. Оценка — в story points: на планировании выбираются 3 эталонные задачи и проводится кросс-эстимация. Спринт-типы ссылаются на id церемоний.",
   "required": ["sprint-planning", "product-backlog-refinement", "sprint-review", "retrospective"],
   "ceremonies": {
     "sprint-planning": {
       "title": "Sprint Planning",
       "cadence": "начало спринта",
       "owner": "product-manager",
-      "artifacts": ["config/sprints.json", "state/planning/S-NN.json", "config/backlog.json"],
-      "what": "Взять сверху product backlog ready-элементы под ёмкость спринта, зафиксировать цель (goal) и тип (feature/maintenance/hybrid)."
+      "artifacts": ["config/sprints.json", "config/estimation.json", "state/estimation.json", "state/planning/S-NN.json", "config/backlog.json"],
+      "what": "Выбрать 3 эталонные задачи, провести кросс-эстимацию целей в story points (шкала Фибоначчи, медиана голосов BA/SA/architect/PM), взять сверху product backlog ready-элементы с points под ёмкость спринта в story points (capacity_per_sprint_sp / capacity_sp), зафиксировать цель (goal) и тип (feature/maintenance/hybrid)."
     },
     "product-backlog-refinement": {
       "title": "Product Backlog Refinement (PBR)",
@@ -15,28 +15,21 @@
       "owner": "product-manager",
       "participants": ["discovery-researcher", "business-analyst", "system-analyst", "architect"],
       "artifacts": ["config/backlog.json", "config/refinement.json", "config/epics.json", "config/adrs.json"],
-      "what": "BA уточняет бизнес-правила/AC/BPMN, SA — контракты/данные/NFR, architect — архитектурные принципы/границы/паттерны и ADR (параллельно с SA на Review), PM держит порядок и принимает Ready (DoR). Состояния Kanban рефинмента: New → Refining → Review → Ready (+ Blocked)."
+      "what": "BA уточняет бизнес-правила/AC/BPMN, SA — контракты/данные/NFR, architect — архитектурные принципы/границы/паттерны и ADR (параллельно с SA на Review), PM держит порядок и принимает Ready (DoR). Здесь же (или на Sprint Planning) проходит кросс-эстимация story points: 3 эталона + независимые оценки ролей → медиана. Состояния Kanban рефинмента: New → Refining → Review → Ready (+ Blocked)."
     },
     "sprint-review": {
       "title": "Sprint Review",
       "cadence": "конец спринта",
       "owner": "product-manager",
       "artifacts": ["team/templates/review.md", "state/reviews/S-NN.json"],
-      "what": "Демонстрация инкремента по цели спринта, план/факт, метрики (blocked, cycle time, verifier fail, rework, баги)."
+      "what": "Демонстрация инкремента по цели спринта, план/факт в story points (committed SP, done SP, точность эстимации), метрики (blocked, cycle time, verifier fail, rework, баги)."
     },
     "retrospective": {
       "title": "Retrospective",
       "cadence": "конец спринта",
       "owner": "product-manager",
       "artifacts": ["team/templates/retro.md", "state/retro/S-NN.json"],
-      "what": "1–3 правки процесса с владельцем и метрикой; обновление DoR/DoD/фреймов."
-    },
-    "daily-scrum": {
-      "title": "Daily Scrum",
-      "cadence": "ежедневно / асинхронно",
-      "owner": "product-manager",
-      "artifacts": ["state/runs/*.json", "state/daily/YYYY-MM-DD.json"],
-      "what": "Асинхронный статус сессий: кто над чем работает, что блокирует; для фабрики — из state/runs и доски."
+      "what": "1–3 правки процесса с владельцем и метрикой; обновление DoR/DoD/фреймов и правил эстимации."
     }
   }
 }

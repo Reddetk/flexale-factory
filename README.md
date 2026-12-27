@@ -141,13 +141,26 @@ make test            # unit-тесты (Node >= 22)
 - `node src/cli.mjs staff:ensure --apply` (`make staff-ensure`): нанимает/переиспользует все 35
   слотов, создаёт scaffold `SKILL.md` при отсутствии и активирует (`Teach`); live: **35/35 active**.
   `project:init` также активирует 10 стартовых сессий (scaffold + Teach) вместо `initialized`.
-- `src/ceremonies-auto.mjs` — **автоматизация скрам-церемоний**: расписание
-  (`scheduled`: planned → Sprint Planning; active → Daily Scrum (+ review/retro после `end_date`);
-  closed → Planning/Review/Retro), генерация JSON+MD в `state/planning/S-NN.*`,
-  `state/reviews/S-NN.*`, `state/retro/S-NN.*`, `state/daily/YYYY-MM-DD.*` из `state/runs/*.json`
-  и реестров, ledger `state/ceremonies-state.json`, проверка `ceremonies:artifacts`; в `serve`
-  крутится `ceremoniesAuto` каждые `ceremoniesPollMs` (5 мин). Live 2026-12-27 на тестовом
-  S-99 (closed) + S-98 (active): `due=4, generated=4`, второй тик `0`; artifacts check ok.
+- `src/ceremonies-auto.mjs` — **автоматизация скрам-церемоний для LLM-агентов**: Daily Scrum
+  не генерируется (статус виден в Plane/`state/runs`); расписание: planned/active → Sprint Planning,
+  active после `end_date` → Review+Retro, closed → Planning/Review/Retro; артефакты JSON+MD в
+  `state/planning/S-NN.*`, `state/reviews/S-NN.*`, `state/retro/S-NN.*`; оценка в **story points**
+  (`capacity_sp`, `planned_points`, `reference_tasks`, `unestimated`; Review — `points_planned`,
+  `points_done`, `estimate_accuracy_pct`); ledger `state/ceremonies-state.json`, проверка
+  `ceremonies:artifacts`; в `serve` — `ceremoniesAuto` каждые `ceremoniesPollMs` (5 мин).
+- `src/estimation.mjs` + `config/estimation.json` — **кросс-эстимация story points**: на планировании/
+  рефайнменте выбираются **3 эталонные задачи** (`reference: true` → done → равномерно по шкале),
+  активные роли BA/SA/architect/PM независимо голосуют (промпт `FACTORY-TICKET stage:estimation`),
+  итог — медиана голосов, округлённая к шкале Фибоначчи `1..89`; `estimation:tick --apply` пишет
+  `points` в `config/backlog.json` и голоса в `state/estimation.json`; в `serve` — `estimationAuto`
+  (`estimationPollMs` 2 мин); `config/backlog.json` — `capacity_per_sprint_sp: 2000` (2000 SP =
+  спринт), `backlog:plan` пропускает ready-элементы без `points`; правила — `team/estimation.md`.
+- `src/vision.mjs` + `tools/vision_render.py` — **vision-verifier**: рендер BPMN/state-machine
+  JSON-спек (`diagrams/*.json`) в SVG/PNG (Pillow) и проверка изображения зрением слотами
+  `vision-verifier-*` (PNG прикрепляется к `PromptInput.FileAttachment` data URL); вердикт JSON
+  (`verdict: pass|fail`, `missing`, `reasons`) в `state/vision.json`; `vision:validate`,
+  `vision:tick --apply`; live-рендер проверен, live-ответ слота `basalt/qwen4` не получен
+  (сессия не отдала ассистентский ответ — тот же сбой, что у `dod-agent`).
 - `src/pbr.mjs` — **PBR-автодиспетчер** (`pbrAuto` в `serve`, `pbr:tick`): будит New/Refining/Review/Ready
   ответственные слоты (researcher/BA/SA+architect/PM), применяет JSON-решение с валидацией
   `refinement.json`; live на тестовом PB-902: `Refining→Review→Ready→Refining`.

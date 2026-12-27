@@ -1,5 +1,11 @@
 const STATUSES = ["new", "refining", "ready", "in_sprint", "done"];
 export const BACKLOG_TYPES = ["story", "change_request", "bug", "task", "spike", "tech_debt"];
+export const STORY_POINT_SCALE = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89];
+export const POINTS_REQUIRED_STATUSES = ["in_sprint", "done"];
+
+export function isValidStoryPoints(v) {
+  return typeof v === "number" && STORY_POINT_SCALE.includes(v);
+}
 
 export function scoreItem(item) {
   const p = item.priority;
@@ -47,7 +53,12 @@ export function validateBacklog(backlog, epicsCfg, workplacesCfg, changeRequests
     if (!BACKLOG_TYPES.includes(it.type)) errors.push(`${id}: type ${it.type} (нужно ${BACKLOG_TYPES.join("|")})`);
     if (!it.title) errors.push(`${id}: нет title`);
     if (!STATUSES.includes(it.status)) errors.push(`${id}: status ${it.status}`);
-    if (typeof it.estimate !== "number" || !(it.estimate > 0)) errors.push(`${id}: estimate должен быть >0`);
+    if (it.points !== undefined && !isValidStoryPoints(it.points)) {
+      errors.push(`${id}: points ${it.points} должен быть из шкалы story points ${STORY_POINT_SCALE.join("/")}`);
+    }
+    if (POINTS_REQUIRED_STATUSES.includes(it.status) && !isValidStoryPoints(it.points)) {
+      errors.push(`${id}: status ${it.status} требует points (story points из ${STORY_POINT_SCALE.join("/")})`);
+    }
     try {
       scoreItem(it);
     } catch (e) {
@@ -116,8 +127,8 @@ export function validateBacklog(backlog, epicsCfg, workplacesCfg, changeRequests
 
 export function planSprint({ backlog, epics, sprint, capacity, apply = false, allowedTypes = null }) {
   if (!/^S-\d{2,3}$/.test(String(sprint || ""))) throw new Error("нужен sprint вида S-NN");
-  const cap = capacity ?? backlog.capacity_per_sprint_h ?? 0;
-  if (!(cap > 0)) throw new Error("capacity должна быть >0");
+  const cap = capacity ?? backlog.capacity_per_sprint_sp ?? 0;
+  if (!(cap > 0)) throw new Error("capacity_sp должна быть >0");
   const ordered = [...(backlog.items || [])].sort((a, b) => a.order - b.order);
   const selected = [];
   const skipped = [];
@@ -125,15 +136,19 @@ export function planSprint({ backlog, epics, sprint, capacity, apply = false, al
   for (const it of ordered) {
     if (it.status !== "ready") continue;
     if (allowedTypes && !allowedTypes.includes(it.type)) {
-      skipped.push({ id: it.id, estimate: it.estimate, reason: `тип ${it.type} не разрешён для этого типа спринта` });
+      skipped.push({ id: it.id, points: it.points ?? null, reason: `тип ${it.type} не разрешён для этого типа спринта` });
       continue;
     }
-    if (it.estimate > cap - used) {
-      skipped.push({ id: it.id, estimate: it.estimate, reason: "не помещается в ёмкость спринта" });
+    if (!isValidStoryPoints(it.points)) {
+      skipped.push({ id: it.id, points: null, reason: "нет story points (нужна кросс-эстимация: estimation:tick --apply)" });
+      continue;
+    }
+    if (it.points > cap - used) {
+      skipped.push({ id: it.id, points: it.points, reason: "не помещается в ёмкость спринта (story points)" });
       continue;
     }
     selected.push({ ...it });
-    used += it.estimate;
+    used += it.points;
   }
   const backlogOut = structuredClone(backlog);
   const epicsOut = structuredClone(epics);

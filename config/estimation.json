@@ -1,0 +1,8 @@
+{
+  "$comment": "Оценка в story points для фабрики LLM-агентов. Шкала Фибоначчи; ёмкость спринта — capacity_per_sprint_sp в backlog.json (например 2000 SP). На Sprint Planning выбираются 3 эталонные задачи (reference: true или done-задачи с points; иначе равномерно по шкале из уже оценённых), затем каждый активный эксперт (BA, SA, architect, PM) независимо кросс-эстимирует цели относительно эталонов; итог — медиана голосов, округлённая к шкале. Эстимация запускается на планировании (перед выбором спринта) или в рефайнменте (для ready-элементов без points): estimation:tick --apply.",
+  "scale": [1, 2, 3, 5, 8, 13, 21, 34, 55, 89],
+  "referenceCount": 3,
+  "minEstimators": 2,
+  "estimators": ["business-analyst", "system-analyst", "architect", "product-manager"],
+  "units": "story_points"
+}

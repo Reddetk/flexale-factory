@@ -14,6 +14,8 @@ import { validateDocsConfig, validateProjectDocs } from "./docs.mjs";
 import { publishDocs, renderHomeDoc } from "./docs-sync.mjs";
 import { pbrTick } from "./pbr.mjs";
 import { runCeremoniesTick, validateCeremonyArtifacts } from "./ceremonies-auto.mjs";
+import { visionTick, listDiagramSpecs, validateDiagramSpec } from "./vision.mjs";
+import { estimationTick } from "./estimation.mjs";
 import { PlanePagesClient, planePagesConfigFromEnv } from "./plane-pages.mjs";
 import { validateBacklog, scoreItem, planSprint } from "./backlog.mjs";
 import { validateChangeRequests } from "./change-requests.mjs";
@@ -343,6 +345,64 @@ async function cmdCeremoniesArtifacts(flags) {
   return res.ok ? 0 : 1;
 }
 
+function cmdVisionValidate(flags) {
+  const ws = flags.workspace
+    ? resolve(String(flags.workspace))
+    : resolve(ROOT, loadJsonFile(join(ROOT, "config", "factory.json")).workspace || "../Diplom");
+  const specs = listDiagramSpecs(ws, flags.diagrams || "diagrams");
+  let bad = 0;
+  for (const it of specs) {
+    const v = validateDiagramSpec(it.spec);
+    if (!v.ok) {
+      bad++;
+      console.log(`[FAIL] ${it.rel}: ${v.errors.join("; ")}`);
+    } else console.log(`[ok] ${it.rel}: ${v.type}, nodes=${it.spec.nodes.length}, edges=${(it.spec.edges || []).length}`);
+  }
+  console.log(`[${bad ? "FAIL" : "ok"}] vision:validate: specs=${specs.length}, bad=${bad}`);
+  return bad ? 1 : 0;
+}
+
+async function cmdVisionTick(flags) {
+  const { dispatcher } = await buildDispatcherContext(flags);
+  try {
+    const res = await visionTick({
+      dispatcher,
+      apply: flags.apply === true,
+      diagramsDir: flags.diagrams ? String(flags.diagrams) : "diagrams",
+      stateDir: flags["state-dir"] ? resolve(String(flags["state-dir"])) : undefined,
+      statePath: flags["vision-state"] ? resolve(String(flags["vision-state"])) : undefined,
+      log: (m) => console.log(m),
+    });
+    console.log(`[${res.ok ? "ok" : "FAIL"}] vision:tick: items=${res.items}, processed=${res.processed}, passed=${res.passed}, failed=${res.failed}, unchanged=${res.unchanged}, skipped=${res.skipped}, errors=${res.errors}`);
+    return res.ok ? 0 : 1;
+  } catch (e) {
+    console.log(`[FAIL] vision:tick: ${e.message}`);
+    return 1;
+  }
+}
+
+async function cmdEstimationTick(flags) {
+  const { dispatcher } = await buildDispatcherContext(flags);
+  try {
+    const res = await estimationTick({
+      dispatcher,
+      apply: flags.apply === true,
+      backlogPath: flags.backlog ? resolve(String(flags.backlog)) : undefined,
+      estimationPath: flags.estimation ? resolve(String(flags.estimation)) : undefined,
+      statePath: flags["estimation-state"] ? resolve(String(flags["estimation-state"])) : undefined,
+      sprintId: flags.sprint ? String(flags.sprint) : null,
+      log: (m) => console.log(m),
+    });
+    console.log(
+      `[${res.ok ? "ok" : "FAIL"}] estimation:tick: targets=${res.targets ?? 0}, updated=${res.updated ?? 0}, references=${(res.references || []).map((r) => `${r.id}=${r.points}SP`).join(",") || "—"}, estimators=${(res.estimators || []).length}`,
+    );
+    return res.ok ? 0 : 1;
+  } catch (e) {
+    console.log(`[FAIL] estimation:tick: ${e.message}`);
+    return 1;
+  }
+}
+
 async function cmdPbrTick(flags) {
   const { dispatcher } = await buildDispatcherContext(flags);
   const log = (m) => console.log(m);
@@ -560,7 +620,7 @@ function cmdBacklogList(flags) {
       /* валидатор покажет ошибку */
     }
     console.log(
-      `${String(it.order).padStart(3)}. ${it.id} [${it.status}] score=${score ?? "?"} est=${it.estimate} ${it.type}: ${it.title} | ${it.role}/${it.area} epic=${it.epic || "-"} story=${it.story || "-"} sprint=${it.sprint || "-"}`,
+      `${String(it.order).padStart(3)}. ${it.id} [${it.status}] score=${score ?? "?"} points=${it.points ?? "?"}SP ${it.type}: ${it.title} | ${it.role}/${it.area} epic=${it.epic || "-"} story=${it.story || "-"} sprint=${it.sprint || "-"}`,
     );
   }
   return 0;
@@ -596,7 +656,7 @@ function cmdBacklogPlan(flags) {
     console.log('[FAIL] для спринта нужна цель: --goal "..."');
     return 1;
   }
-  const capacity = flags.capacity ? Number(flags.capacity) : entry?.capacity_h;
+  const capacity = flags.capacity ? Number(flags.capacity) : entry?.capacity_sp ?? backlog.capacity_per_sprint_sp;
   const plan = planSprint({
     backlog,
     epics,
@@ -606,11 +666,11 @@ function cmdBacklogPlan(flags) {
     allowedTypes: typeDef.allowed_item_types,
   });
   console.log(
-    `[${flags.apply === true ? "ok" : "dry"}] Sprint Planning ${plan.sprint} (${typeId}: ${plan.selected.length} элементов, цель: ${goal || "—"}); capacity=${plan.capacity}, истрачено=${plan.used}, остаток=${plan.remaining}`,
+    `[${flags.apply === true ? "ok" : "dry"}] Sprint Planning ${plan.sprint} (${typeId}: ${plan.selected.length} элементов, цель: ${goal || "—"}); capacity=${plan.capacity} SP, запланировано=${plan.used} SP, остаток=${plan.remaining} SP`,
   );
-  for (const s of plan.selected) console.log(`  + ${s.id} [${s.type}] (${s.estimate}ч) ${s.title} -> ${s.area}`);
+  for (const s of plan.selected) console.log(`  + ${s.id} [${s.type}] (${s.points} SP) ${s.title} -> ${s.area}`);
   for (const [slot, ids] of Object.entries(plan.bySlot)) console.log(`  distribute ${slot}: ${ids.join(", ")}`);
-  for (const s of plan.skipped) console.log(`  - ${s.id}: ${s.reason} (${s.estimate}ч)`);
+  for (const s of plan.skipped) console.log(`  - ${s.id}: ${s.reason} (${s.points ?? "?"} SP)`);
   if (flags.apply === true) {
     const nextSprints = structuredClone(sprintsCfg);
     nextSprints.sprints = nextSprints.sprints || [];
@@ -622,7 +682,7 @@ function cmdBacklogPlan(flags) {
     sp.type = typeId;
     sp.goal = goal;
     sp.status = sp.status || "planned";
-    sp.capacity_h = plan.capacity;
+    sp.capacity_sp = plan.capacity;
     sp.items = plan.selected.map((s) => s.id);
     sp.updatedAt = new Date().toISOString();
     const schk = validateSprints(nextSprints, typesCfg, plan.backlog);
@@ -639,9 +699,9 @@ function cmdBacklogPlan(flags) {
       sprint: plan.sprint,
       type: typeId,
       goal,
-      capacity: plan.capacity,
-      used: plan.used,
-      selected: plan.selected.map((s) => ({ id: s.id, order: s.order, type: s.type, estimate: s.estimate, role: s.role, area: s.area, story: s.story || null, changeRequest: s.changeRequest || null, ticket: (s.tickets || [])[0] || null })),
+      capacity_sp: plan.capacity,
+      used_points: plan.used,
+      selected: plan.selected.map((s) => ({ id: s.id, order: s.order, type: s.type, points: s.points, role: s.role, area: s.area, story: s.story || null, changeRequest: s.changeRequest || null, ticket: (s.tickets || [])[0] || null })),
       bySlot: plan.bySlot,
       skipped: plan.skipped,
       at: new Date().toISOString(),
@@ -1078,6 +1138,9 @@ else if (cmd === "criteria:check") code = cmdCriteriaCheck(flags);
 else if (cmd === "adrs:check") code = cmdAdrsCheck(flags);
 else if (cmd === "docs:check") code = await cmdDocsCheck(flags);
 else if (cmd === "docs:publish") code = await cmdDocsPublish(flags);
+else if (cmd === "vision:tick") code = await cmdVisionTick(flags);
+else if (cmd === "vision:validate") code = cmdVisionValidate(flags);
+else if (cmd === "estimation:tick") code = await cmdEstimationTick(flags);
 else if (cmd === "pbr:tick") code = await cmdPbrTick(flags);
 else if (cmd === "ceremonies:run") code = await cmdCeremoniesRun(flags);
 else if (cmd === "ceremonies:artifacts") code = await cmdCeremoniesArtifacts(flags);
@@ -1112,7 +1175,8 @@ else if (cmd === "check") {
   const sp = cmdSprintsCheck(flags);
   const ce = cmdCeremoniesCheck(flags);
   const rf = cmdRefinementCheck(flags);
-  code = code || w || b || e || c || dc || bl || cr || sp || ce || rf;
+  const vv = cmdVisionValidate(flags);
+  code = code || w || b || e || c || dc || bl || cr || sp || ce || rf || vv;
 } else {
   console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | adrs:check | epics:check | backlog:check | backlog:list | backlog:plan | change-requests:check | sprints:check | ceremonies:check | refinement:check | refinement:board | plane:status | plane:bootstrap | project:init | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | serve");
   code = 2;

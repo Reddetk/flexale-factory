@@ -8,6 +8,8 @@ import { verifyGitlabToken, parseGitlabMrEvent, mrEventTransition, colleagueSlot
 import { pollGitlab } from "./gitlab-poll.mjs";
 import { pbrTick } from "./pbr.mjs";
 import { runCeremoniesTick } from "./ceremonies-auto.mjs";
+import { visionTick } from "./vision.mjs";
+import { estimationTick } from "./estimation.mjs";
 
 // Авто-завершение Teach: как только слот написал SKILL.md >= minBytes, слот становится active (без ручного --apply).
 export function autoFinishTeach({ dispatcher, factory, apply = true, log = () => {} }) {
@@ -474,13 +476,19 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
   const gitlabPollMs = Number(factory.gitlabPollMs || 15000);
   const pbrPollMs = Number(factory.pbrPollMs || 30000);
   const ceremoniesPollMs = Number(factory.ceremoniesPollMs || 300000);
+  const visionPollMs = Number(factory.visionPollMs || 60000);
+  const estimationPollMs = Number(factory.estimationPollMs || 120000);
   let lastPlaneScan = Date.now();
   let lastGitlabPoll = 0;
   let lastPbrTick = Date.now();
   let lastCeremoniesTick = Date.now();
+  let lastVisionTick = Date.now();
+  let lastEstimationTick = Date.now();
   let pollingGitlab = false;
   let pbrBusy = false;
   let ceremoniesBusy = false;
+  let visionBusy = false;
+  let estimationBusy = false;
   const timer = setInterval(() => {
     if (dispatcher.planeBoard) {
       if (Date.now() - lastPlaneScan >= planePollMs) {
@@ -523,6 +531,24 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
       } finally {
         ceremoniesBusy = false;
       }
+    }
+    if (factory.visionAuto !== false && !visionBusy && Date.now() - lastVisionTick >= visionPollMs) {
+      lastVisionTick = Date.now();
+      visionBusy = true;
+      visionTick({ dispatcher, apply: true, log })
+        .catch((e) => log(`[vision] error: ${e.message}`))
+        .finally(() => {
+          visionBusy = false;
+        });
+    }
+    if (factory.estimationAuto !== false && !estimationBusy && Date.now() - lastEstimationTick >= estimationPollMs) {
+      lastEstimationTick = Date.now();
+      estimationBusy = true;
+      estimationTick({ dispatcher, apply: true, log })
+        .catch((e) => log(`[estimation] error: ${e.message}`))
+        .finally(() => {
+          estimationBusy = false;
+        });
     }
   }, intervalMs);
   timer.unref?.();

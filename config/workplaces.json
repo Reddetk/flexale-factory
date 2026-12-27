@@ -74,7 +74,8 @@
         "sources": [
           "Scrum Guide 2020",
           "RICE / Kano",
-          "product discovery"
+          "product discovery",
+          "story points estimation: reference tasks, cross-estimation, Fibonacci scale"
         ]
       }
     },
@@ -112,7 +113,8 @@
         "sources": [
           "OMG BPMN 2.0",
           "UML state machines",
-          "computer vision check of rendered diagrams"
+          "computer vision check of rendered diagrams",
+          "story points estimation: reference tasks, cross-estimation, Fibonacci scale"
         ]
       }
     },
@@ -149,7 +151,8 @@
         "sources": [
           "OpenAPI 3.1",
           "DDIA (Kleppmann)",
-          "system-design-primer"
+          "system-design-primer",
+          "story points estimation: reference tasks, cross-estimation, Fibonacci scale"
         ]
       }
     },
@@ -187,7 +190,8 @@
           "C4 model",
           "ISO/IEC/IEEE 42010",
           "ISO/IEC 25010",
-          "arc42"
+          "arc42",
+          "story points estimation: reference tasks, cross-estimation, Fibonacci scale"
         ]
       }
     },

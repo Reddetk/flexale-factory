@@ -80,8 +80,10 @@ export class OpenCodeClient {
     return j?.data ?? j;
   }
 
-  async prompt(sessionID, text) {
-    const j = await this.request("POST", `/api/session/${sessionID}/prompt`, { text });
+  async prompt(sessionID, text, files = null) {
+    const body = { text };
+    if (Array.isArray(files) && files.length) body.files = files;
+    const j = await this.request("POST", `/api/session/${sessionID}/prompt`, body);
     return j?.data ?? j;
   }
 

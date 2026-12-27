@@ -16,13 +16,20 @@ Scrum.org «Special Sprints» предупреждает: специальные
 
 | id | Церемония | Когда | Владелец | Артефакты |
 |---|---|---|---|---|
-| `sprint-planning` | **Sprint Planning** | начало спринта | `product-manager` | `config/sprints.json`, `state/planning/S-NN.json`, `config/backlog.json` |
-| `product-backlog-refinement` | **Product Backlog Refinement (PBR)** | непрерывно/регулярно в Kanban, не привязан к границе спринта | `product-manager` + `business-analyst`, `system-analyst`, `discovery-researcher` | `config/backlog.json`, `config/refinement.json`, `config/epics.json` |
+| `sprint-planning` | **Sprint Planning** | начало спринта | `product-manager` | `config/sprints.json`, `config/estimation.json`, `state/planning/S-NN.json`, `config/backlog.json` |
+| `product-backlog-refinement` | **Product Backlog Refinement (PBR)** | непрерывно/регулярно в Kanban, не привязан к границе спринта | `product-manager` + `business-analyst`, `system-analyst`, `discovery-researcher`, `architect` | `config/backlog.json`, `config/refinement.json`, `config/epics.json`, `config/adrs.json` |
 | `sprint-review` | **Sprint Review** | конец спринта | `product-manager` | `team/templates/review.md`, `state/reviews/S-NN.json` |
-| `retrospective` | Retrospective | конец спринта | `product-manager` | `team/templates/retro.md` |
-| `daily-scrum` | Daily Scrum (асинхронно) | ежедневно | `product-manager` | `state/runs/*.json` |
+| `retrospective` | Retrospective | конец спринта | `product-manager` | `team/templates/retro.md`, `state/retro/S-NN.json` |
 
-Спринт-тип ссылается на id церемоний; `ceremonies:check` валит отсутствие обязательных (`sprint-planning`, `product-backlog-refinement`, `sprint-review`, `retrospective`) и неизвестные id/владельцев.
+Daily Scrum не автоматизируется: фабрика — LLM-агенты, а не люди; статус виден в Plane и `state/runs`. Оценка — в story points (см. ниже). Спринт-тип ссылается на id церемоний; `ceremonies:check` валит отсутствие обязательных (`sprint-planning`, `product-backlog-refinement`, `sprint-review`, `retrospective`) и неизвестные id/владельцев.
+
+## Story points: эталоны и кросс-эстимация
+
+- Ёмкость спринта — в story points: `capacity_per_sprint_sp: 2000` в `config/backlog.json` (2000 SP = спринт фабрики), у спринта `capacity_sp`.
+- Шкала Фибоначчи: `config/estimation.json` → `[1,2,3,5,8,13,21,34,55,89]`; элемент бэклога хранит `points`.
+- **3 эталонные задачи** выбираются на Sprint Planning: явные `reference: true` с `points`, иначе `done` с `points`, иначе равномерно по шкале из уже оценённых (`selectReferenceTasks`).
+- **Кросс-эстимация**: активные слоты `business-analyst`, `system-analyst`, `architect`, `product-manager` независимо оценивают ready-цели относительно эталонов (`FACTORY-TICKET stage:estimation`), итог — медиана голосов, округлённая к шкале (`aggregateEstimates`), минимум `minEstimators: 2` голосов. Запуск: `estimation:tick --apply` (или `estimationAuto` в `serve`); результат — `points` в `config/backlog.json` + `state/estimation.json`.
+- Sprint Review печатает `points_planned`, `points_done`, `estimate_accuracy_pct`; Planning — `capacity_sp`, `planned_points`, `remaining_points`, `reference_tasks`, `unestimated`. Правила для тичинга — `team/estimation.md`.
 
 ## PBR в Kanban: рефинмент от BA/SA/architect/PM (`config/refinement.json`)
 

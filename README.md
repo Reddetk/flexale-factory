@@ -220,6 +220,9 @@ make test            # unit-тесты (Node >= 22)
   автоматически через event queue (без ручного `dispatch --phase close`); DoD по T-0237 —
   advisory fail только из-за исторического несоответствия owner/plan (QA сам себя проверял),
   в стартовом шаблоне acceptance owner исправлен на `product-manager`, reviewer — QA.
+  Чистый повтор приёмки **T-0239** (owner `product-manager` ≠ reviewer `qa-manual-explorer-1`,
+  deliverable `docs/idea-starter-acceptance-2.md`, MR !10 merged): build → In Review → In QA →
+  accept → **DoD `verdict:pass`** (D-01..D-10, GitLab MR !10 evidence) → Done → close автоматически.
 - **Bootstrap локального Plane** (`src/plane-local.mjs`, `plane:up [--apply]`, `make plane-up`):
   идемпотентно проверяет/поднимает контейнеры (`setup.sh install/start`), правит `plane.env`
   (`localhost:8088`, `WEBHOOK_ALLOWED_HOSTS`, секреты), через ORM обеспечивает admin/workspace/

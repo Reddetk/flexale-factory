@@ -8,7 +8,7 @@ export class PlaneBoard {
     this.client = client;
     this.cfg = cfg;
     this.mapPath = join(root, "state", "plane-tickets.json");
-    this.mapping = existsSync(this.mapPath) ? JSON.parse(readFileSync(this.mapPath, "utf8")) : { tickets: {} };
+    this.mapping = existsSync(this.mapPath) ? JSON.parse(readFileSync(this.mapPath, "utf8").replace(/^\uFEFF/, "")) : { tickets: {} };
     this.mapping.tickets = this.mapping.tickets || {};
     this.project = null;
     this.projectsById = new Map();

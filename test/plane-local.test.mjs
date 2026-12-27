@@ -26,9 +26,14 @@ test("ensurePlaneEnv sets localhost/webhook/rate/secrets and is idempotent", () 
   assert.equal(env1.API_KEY_RATE_LIMIT, "6000/minute");
   assert.match(env1.SECRET_KEY, /^[0-9a-f]{64}$/);
   assert.match(env1.LIVE_SERVER_SECRET_KEY, /^[0-9a-f]{64}$/);
+  // placeholder вида "change-this..." тоже заменяется
+  const ph = ensurePlaneEnv("SECRET_KEY=change-this-in-production\nLIVE_SERVER_SECRET_KEY=change-this-in-production\n", { baseUrl: "http://localhost:8088" });
+  assert.match(parseEnvText(ph.text).SECRET_KEY, /^[0-9a-f]{64}$/);
   const r2 = ensurePlaneEnv(r1.text, { baseUrl: "http://localhost:8088" });
   assert.equal(r2.changed, false);
   assert.equal(parseEnvText(r2.text).SECRET_KEY, env1.SECRET_KEY);
+  const hp = ensurePlaneEnv(r1.text, { baseUrl: "http://localhost:18088", httpsPort: 18443 });
+  assert.equal(parseEnvText(hp.text).LISTEN_HTTPS_PORT, "18443");
 });
 
 test("bootstrapLocalPlane dry-run plans without spawning or network", async () => {
@@ -95,7 +100,7 @@ test("bootstrapLocalPlane apply (existing containers) updates env/plane.env, ens
     const r = await bootstrapLocalPlane({
       root: dir,
       apply: true,
-      env: { PLANE_SELFHOST_DIR: selfhost },
+      env: { PLANE_SELFHOST_DIR: selfhost, PLANE_BASH: "bash" },
       log: (m) => logs.push(m),
       spawnSyncImpl: fakeSpawn,
       fetchImpl: async (url) => {
@@ -155,7 +160,7 @@ test("bootstrapLocalPlane apply runs setup.sh start when containers are down", a
     const r = await bootstrapLocalPlane({
       root: dir,
       apply: true,
-      env: { PLANE_SELFHOST_DIR: selfhost },
+      env: { PLANE_SELFHOST_DIR: selfhost, PLANE_BASH: "bash" },
       log: () => {},
       spawnSyncImpl: fakeSpawn,
       fetchImpl: async () => ({ ok: true, status: 200 }),

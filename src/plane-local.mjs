@@ -16,6 +16,17 @@ export function parseEnvText(text) {
   return out;
 }
 
+const GIT_BASH = ["C:\\Program Files\\Git\\bin\\bash.exe", "C:\\Program Files\\Git\\usr\\bin\\bash.exe"];
+
+function resolveBash(env = process.env) {
+  if (env.PLANE_BASH) return env.PLANE_BASH;
+  if (process.platform === "win32") {
+    const found = GIT_BASH.find((p) => existsSync(p));
+    if (found) return found;
+  }
+  return "bash";
+}
+
 export function envUpdate(text, updates = {}) {
   const src = String(text || "");
   const eol = /\r\n/.test(src) ? "\r\n" : "\n";
@@ -39,7 +50,7 @@ export function envUpdate(text, updates = {}) {
   return res;
 }
 
-export function ensurePlaneEnv(text, { baseUrl = "http://localhost:8088" } = {}) {
+export function ensurePlaneEnv(text, { baseUrl = "http://localhost:8088", httpsPort = null } = {}) {
   const cur = parseEnvText(text);
   const u = new URL(baseUrl);
   const updates = {
@@ -50,9 +61,10 @@ export function ensurePlaneEnv(text, { baseUrl = "http://localhost:8088" } = {})
     API_KEY_RATE_LIMIT: "6000/minute",
     WEBHOOK_ALLOWED_HOSTS: "host.docker.internal",
   };
+  if (httpsPort) updates.LISTEN_HTTPS_PORT = String(httpsPort);
   for (const key of ["SECRET_KEY", "LIVE_SERVER_SECRET_KEY"]) {
     const v = String(cur[key] || "").trim();
-    if (!v || /^(changeme|secret|replace)/i.test(v)) updates[key] = randomBytes(32).toString("hex");
+    if (!v || /(changeme|change[-_ ]?this|replace|placeholder|insecure)/i.test(v) || v === "secret") updates[key] = randomBytes(32).toString("hex");
   }
   const next = envUpdate(text, updates);
   return { text: next, changed: next !== String(text || "") };
@@ -141,8 +153,8 @@ print("RESULT_JSON=" + json.dumps({
 `;
 }
 
-function runPython(dockerSpawn, script, timeout = 120000) {
-  const r = dockerSpawn("docker", ["exec", "-i", "plane-app-api-1", "python", "manage.py", "shell"], { input: script, encoding: "utf8", timeout, maxBuffer: 16 * 1024 * 1024 });
+function runPython(dockerSpawn, script, container = "plane-app-api-1", timeout = 120000) {
+  const r = dockerSpawn("docker", ["exec", "-i", container, "python", "manage.py", "shell"], { input: script, encoding: "utf8", timeout, maxBuffer: 16 * 1024 * 1024 });
   if (r.error) throw new Error(`docker exec: ${r.error.message}`);
   if (r.status !== 0) throw new Error(`plane shell failed: ${(r.stderr || r.stdout || "").slice(-600)}`);
   const m = /RESULT_JSON=(.*)/.exec(r.stdout || "");
@@ -150,9 +162,10 @@ function runPython(dockerSpawn, script, timeout = 120000) {
   return JSON.parse(m[1]);
 }
 
-async function waitForPlane({ baseUrl, fetchImpl, timeoutMs = 120000, log }) {
+async function waitForPlane({ baseUrl, fetchImpl, timeoutMs = 300000, log }) {
   const started = Date.now();
   let lastErr = "";
+  let i = 0;
   while (Date.now() - started < timeoutMs) {
     try {
       const res = await fetchImpl(`${String(baseUrl).replace(/\/$/, "")}/api/instances/`, { signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined });
@@ -161,7 +174,8 @@ async function waitForPlane({ baseUrl, fetchImpl, timeoutMs = 120000, log }) {
     } catch (e) {
       lastErr = e.message;
     }
-    if (typeof log === "function") log(`[plane-up] ожидание Plane (${lastErr})…`);
+    if (typeof log === "function" && i % 10 === 0) log(`[plane-up] ожидание Plane (${lastErr})…`);
+    i++;
     await new Promise((r) => setTimeout(r, 1000));
   }
   throw new Error(`Plane не ответил на ${baseUrl} за ${timeoutMs} мс: ${lastErr}`);
@@ -189,6 +203,10 @@ export async function bootstrapLocalPlane({
   const composePath = join(appDir, "docker-compose.yaml");
   const baseUrl = String(get("PLANE_BASE_URL") || planeCfg.baseUrl || "http://localhost:8088").replace(/\/$/, "");
   const workspace = String(get("PLANE_WORKSPACE") || planeCfg.workspace || "flexale");
+  const apiContainer = String(env.PLANE_API_CONTAINER || "plane-app-api-1");
+  const composeProject = String(env.PLANE_COMPOSE_PROJECT || "");
+  const composeEnv = composeProject ? { ...process.env, COMPOSE_PROJECT_NAME: composeProject } : process.env;
+  const bash = resolveBash(env);
   const workspaceName = planeCfg.project?.name || "Flexale";
   const webhookUrl = planeCfg.webhook?.url || "http://host.docker.internal:4310/hooks/plane";
   const adminEmail = get("PLANE_ADMIN_EMAIL") || "admin@flexale.local";
@@ -211,7 +229,7 @@ export async function bootstrapLocalPlane({
   const ps = spawnSyncImpl("docker", ["ps", "--format", "{{.Names}}"], { encoding: "utf8", timeout: 30000 });
   if (ps.error || ps.status !== 0) throw new Error(`docker ps: ${ps.error?.message || (ps.stderr || "").slice(0, 200)}`);
   const running = String(ps.stdout || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-  const apiRunning = running.includes("plane-app-api-1");
+  const apiRunning = running.includes(apiContainer);
 
   if (!existsSync(setupSh)) {
     log(`[plane-up] setup.sh отсутствует — скачиваю ${SETUP_URL}`);
@@ -222,27 +240,27 @@ export async function bootstrapLocalPlane({
   }
   if (!existsSync(composePath) || !existsSync(planeEnvPath)) {
     log(`[plane-up] установка Plane (bash setup.sh install) в ${selfhost}`);
-    const r = spawnSyncImpl("bash", ["setup.sh", "install"], { cwd: selfhost, encoding: "utf8", timeout: 900000 });
+    const r = spawnSyncImpl(bash, ["setup.sh", "install"], { cwd: selfhost, encoding: "utf8", timeout: 900000, env: composeEnv });
     if (r.error) throw new Error(`bash setup.sh install: ${r.error.message}`);
     if (r.status !== 0) throw new Error(`bash setup.sh install failed: ${(r.stderr || r.stdout || "").slice(-500)}`);
   }
   if (existsSync(planeEnvPath)) {
     const before = readFileSync(planeEnvPath, "utf8");
-    const ensured = ensurePlaneEnv(before, { baseUrl });
+    const ensured = ensurePlaneEnv(before, { baseUrl, httpsPort: env.PLANE_HTTPS_PORT || null });
     if (ensured.changed) {
       writeFileSync(planeEnvPath, ensured.text, "utf8");
       log(`[plane-up] plane.env обновлён: ${planeEnvPath}`);
     } else log(`[plane-up] plane.env уже соответствует (${planeEnvPath})`);
   }
   if (!apiRunning) {
-    log(`[plane-up] запуск контейнеров Plane (bash setup.sh start)`);
-    const r = spawnSyncImpl("bash", ["setup.sh", "start"], { cwd: selfhost, encoding: "utf8", timeout: 900000 });
+    log(`[plane-up] запуск контейнеров Plane (bash setup.sh start${composeProject ? `, project=${composeProject}` : ""})`);
+    const r = spawnSyncImpl(bash, ["setup.sh", "start"], { cwd: selfhost, encoding: "utf8", timeout: 900000, env: composeEnv });
     if (r.error) throw new Error(`bash setup.sh start: ${r.error.message}`);
     if (r.status !== 0) throw new Error(`bash setup.sh start failed: ${(r.stderr || r.stdout || "").slice(-500)}`);
-  } else log(`[plane-up] контейнеры Plane уже запущены (plane-app-api-1)`);
+  } else log(`[plane-up] контейнеры Plane уже запущены (${apiContainer})`);
 
   const waitLog = sleep ? () => {} : log;
-  await waitForPlane({ baseUrl, fetchImpl, timeoutMs: 120000, log: waitLog });
+  await waitForPlane({ baseUrl, fetchImpl, timeoutMs: Number(env.PLANE_WAIT_MS || 300000), log: waitLog });
 
   const py = adminScript({
     adminEmail,
@@ -254,7 +272,7 @@ export async function bootstrapLocalPlane({
     webhookSecret,
     apiKey: existingApiKey,
   });
-  const res = runPython(spawnSyncImpl, py);
+  const res = runPython(spawnSyncImpl, py, apiContainer);
   log(`[plane-up] workspace=${res.workspace}, admin=${res.adminEmail}${res.createdWorkspace ? " (создан workspace)" : ""}; token=${res.apiKeyCreated ? "создан новый" : "существующий/переиспользован"}; webhook=${res.webhookId}${res.webhookCreated ? " (создан)" : " (обновлён)"}`);
 
   const updates = {

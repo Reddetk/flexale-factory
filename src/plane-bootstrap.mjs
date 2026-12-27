@@ -203,7 +203,8 @@ export async function ensureLabel(client, projectId, name, apply, log = () => {}
 }
 
 function runPlanePython(code, timeout = 120000) {
-  const res = spawnSync("docker", ["exec", "-i", "plane-app-api-1", "python", "manage.py", "shell"], {
+  const container = process.env.PLANE_API_CONTAINER || "plane-app-api-1";
+  const res = spawnSync("docker", ["exec", "-i", container, "python", "manage.py", "shell"], {
     input: code,
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
@@ -374,7 +375,7 @@ export async function importTickets({
   log = () => {},
 }) {
   const mapPath = join(root, "state", "plane-tickets.json");
-  const mapping = existsSync(mapPath) ? JSON.parse(readFileSync(mapPath, "utf8")) : { tickets: {} };
+  const mapping = existsSync(mapPath) ? JSON.parse(readFileSync(mapPath, "utf8").replace(/^\uFEFF/, "")) : { tickets: {} };
   mapping.tickets = mapping.tickets || {};
   const slots = expandSlots(workplaces);
   const ticketsDir = join(workspace, "team", "tickets");

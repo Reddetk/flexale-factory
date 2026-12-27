@@ -63,12 +63,19 @@ node src/cli.mjs serve --workspace ../Diplom --port 4310 --host 0.0.0.0
 6. запускает `plane:bootstrap --apply` (проект FACTORY: состояния/метки/views/импорт тикетов, с guard
    «тикет уже в другом Plane-проекте — не импортировать») и `plane:status`.
 
-Live 2026-12-27: `plane:up --apply` на существующем контуре — контейнеры уже запущены (12 контейнеров),
-`plane.env уже соответствует`, admin `igar.makhnach@gmail.com`, workspace `flexale`, token
-переиспользован, webhook `8be59823-86a6-4d63-a2a1-9d70ffd14e0b` обновлён, `plane:bootstrap` —
-`создано 0, пропущено 219`, `plane:status` — `features=ok views=[...] modules=18 cycles=113 issues=218`;
-повторный запуск идемпотентен. Чистый путь `setup.sh download/install/start` покрыт unit-тестами
-`test/plane-local.test.mjs` (fake spawn/fetch).
+Live 2026-12-27 (чистый изолированный контур): `PLANE_SELFHOST_DIR=…/plane-fresh-test`,
+`PLANE_BASE_URL=http://localhost:18088`, `PLANE_HTTPS_PORT=18443`, `PLANE_COMPOSE_PROJECT=plane-fresh`,
+`PLANE_API_CONTAINER=plane-fresh-api-1`: `plane:up --apply` скачал `setup.sh`, выполнил
+`setup.sh install` (через Git Bash `C:\Program Files\Git\bin\bash.exe`, т.к. WSL bash без curl),
+поднял 12 контейнеров `plane-fresh-*` на отдельных портах/томах, создал admin/workspace/token/webhook
+(`cf0d2084-…`), `plane:bootstrap` создал проект FACTORY и импортировал **223 issue** (`module=159,
+cycle=57`), `plane:status` — `features=ok labels=17/17 views=[All work items, Scrum, Kanban]
+modules=18(links=159) cycles=113(links=57) issues=223`. Чистая миграция БД занимает ~3 мин, поэтому
+`waitForPlane` ждёт до 300 с (`PLANE_WAIT_MS`). После проверки контейнеры/тома `plane-fresh` удалены
+(`docker compose -p plane-fresh down -v`), исходные `.env` и `state/plane-tickets.json` восстановлены.
+Повторный запуск на существующем контуре: `plane.env уже соответствует`, webhook обновлён,
+`plane:bootstrap — создано 0, пропущено 219`, `plane:status ok (issues=218)`. Чистый путь
+`setup.sh download/install/start` покрыт unit-тестами `test/plane-local.test.mjs` (fake spawn/fetch).
 
 В `flexale-factory/.env` (gitignored) после bootstrap:
 

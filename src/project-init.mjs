@@ -10,6 +10,7 @@ import { resolveAlias, loadJson } from "./models.mjs";
 import { loadGlobalDenyRules } from "./opencode.mjs";
 import { ensureStates, PROJECT_STATES, ensurePlaneStructure, LABEL_DEFS, STARTER_MODULES, STARTER_CYCLES, PROJECT_VIEWS, syncIssueRelations } from "./plane-bootstrap.mjs";
 import { PlanePagesClient, planePagesConfigFromEnv } from "./plane-pages.mjs";
+import { ensureStaff } from "./staff-auto.mjs";
 
 export { PROJECT_STATES };
 
@@ -307,6 +308,19 @@ export async function initProject({ root, workspace, name, key, apply = false, l
   }
 
   if (apply) {
+    if (factory.staffAuto !== false) {
+      const staffRes = await ensureStaff({
+        root,
+        workspace,
+        factory,
+        slots,
+        client: opencode,
+        knownMcp,
+        globalDenyRules,
+        log,
+      });
+      log(`[staff-auto] active=${staffRes.active}/${staffRes.total}, нанято=${staffRes.hired}, пересоздано=${staffRes.recreated}, активировано=${staffRes.activated}, ошибок=${staffRes.failed}`);
+    }
     const pagesCfg = planePagesConfigFromEnv({ ...env, PLANE_BASE_URL: planeCfg.baseUrl, PLANE_WORKSPACE: planeCfg.workspace });
     const adminEmail = pagesCfg.email;
     const adminPassword = pagesCfg.password;

@@ -191,6 +191,13 @@ make test            # unit-тесты (Node >= 22)
 - **Enforcement R-07** (`src/r07.mjs`, `Dispatcher.runPhase`, `tools/protocol_gate.py` стадии
   dor/plan, `FACTORY_ADRS_FILE`): архитектурный триггер без Accepted ADR блокирует фазу (`run.blocked`)
   и гейт; ссылка `ADR-NNNN` в шапке/тикете/плане; self-test 10/10 + `test/r07.test.mjs` (93 теста).
+- **`src/staff-auto.mjs` → автономный найм/активация**: `ensureStaff` вызывается автоматически
+  из `serve` на старте и по таймеру (`staffAuto: true`, `staffPollMs: 300000`) и из
+  `project:init --apply`: нанимает отсутствующие слоты, пересоздаёт сессии с неверной
+  моделью/агентом, создаёт `SKILL.md` scaffold и переводит `teach/initialized → active`
+  (`tools_denied` без skill). Ручной `staff:ensure --apply` больше не обязателен. Live 2026-12-27:
+  удалён state `qa-manual-explorer-2` → рестарт `serve` → `[staff-auto] qa-manual-explorer-2: нанят -> active`,
+  `vision-verifier-*: пересоздан -> active`, итог `active=35/35, нанято=1, пересоздано=2, ошибок=0`.
 - **Надёжность webhook-событий** (`src/runner.mjs`): `createEventQueue` откладывает события
   (`Done`/`In QA`), пришедшие пока тикет `busy`, и выполняет их сразу после освобождения (больше
   не нужен ручной `dispatch --phase close`); `createSerialLock` сериализует `materializePlaneTicket`,

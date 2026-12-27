@@ -8,6 +8,7 @@ import { verifyGitlabToken, parseGitlabMrEvent, mrEventTransition, colleagueSlot
 import { pollGitlab } from "./gitlab-poll.mjs";
 import { pbrTick } from "./pbr.mjs";
 import { runCeremoniesTick } from "./ceremonies-auto.mjs";
+import { ensureStaff } from "./staff-auto.mjs";
 import { visionTick } from "./vision.mjs";
 import { estimationTick } from "./estimation.mjs";
 
@@ -410,6 +411,32 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
     log,
   });
   const materializeLock = createSerialLock();
+  const staffPollMs = Number(factory.staffPollMs || 300000);
+  let lastStaffEnsure = 0;
+  let staffEnsuring = false;
+  const runStaffEnsure = async (reason) => {
+    if (factory.staffAuto === false || staffEnsuring || !dispatcher.client) return;
+    staffEnsuring = true;
+    lastStaffEnsure = Date.now();
+    try {
+      const r = await ensureStaff({
+        root: dispatcher.root,
+        workspace,
+        factory,
+        slots: dispatcher.slots,
+        client: dispatcher.client,
+        log,
+      });
+      if (r.hired || r.recreated || r.activated || r.failed || reason === "startup") {
+        log(`[staff-auto] (${reason}) active=${r.active}/${r.total}, нанято=${r.hired}, пересоздано=${r.recreated}, активировано=${r.activated}, ошибок=${r.failed}`);
+      }
+    } catch (e) {
+      log(`[staff-auto] error: ${e.message}`);
+    } finally {
+      staffEnsuring = false;
+    }
+  };
+  if (factory.staffAuto !== false) void runStaffEnsure("startup");
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
     const send = (code, obj) => {
@@ -573,6 +600,7 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
   let estimationBusy = false;
   const timer = setInterval(() => {
     eventQueue.drain();
+    if (factory.staffAuto !== false && !staffEnsuring && Date.now() - lastStaffEnsure >= staffPollMs) void runStaffEnsure("poll");
     if (dispatcher.planeBoard) {
       if (Date.now() - lastPlaneScan >= planePollMs) {
         lastPlaneScan = Date.now();

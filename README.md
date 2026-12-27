@@ -75,7 +75,8 @@ make test            # unit-тесты (Node >= 22)
 - `config/boards.json` — **две доски в одном Plane-проекте** (`FACTORY`, `:8088`):
   - **Kanban** — обеспечивающие роли: `discovery-researcher`, `product-manager`, `business-analyst`,
     `system-analyst`, **`architect`** (2 слота: `solution`/`review`), `devops`; непрерывный поток,
-    состояния `To Do → In Progress → In Review → Done`.
+    состояния `To Do → In Progress → In Review → In QA → Done` (Kanban: build в In Progress,
+    accept в In QA после merge авто-MR, companion-переходы `In Progress→In Review→In QA→Done`).
   - **Sprint conveyor** — производственные роли: дизайн (`ux`, `brand`, `ui`), `qa`, `frontend-dev`,
     `backend-dev`, assurance (`dor-agent`, `dod-agent`, `verifier`, `vision-verifier`); состояния
     `To Do → In Dev → In Review → In QA → Done` (+ `Blocked`), ветки `In Review → In Dev` и

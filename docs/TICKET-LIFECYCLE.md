@@ -72,17 +72,11 @@ New ──▶ Refining ──▶ Review ──▶ Ready (DoR)
 | 3. `phasePlan` | dispatcher + BA | нужен слот `business-analyst-bpmn-processes` в статусе `active` (иначе `requireActiveSlot` падает). Воркер пишет `team/plans/P-NNNN.md` и `plan_ref`; гейт `dor` (≤2 попыток); слепой `verifier-plan-critic` → JSON `pass`; гейт `plan`; слепой `verifier-decompose-critic`; гейт `decompose` |
 | 4. `phaseExecute` | dispatcher + BA | по шагам `## 2. Plan`: воркер заполняет `### Шаг n` (S/T/A/R) и запускает проверку; после каждого шага слепой `verifier-step-critic`; затем гейт `steps` |
 | 5. StateGuard | dispatcher | если воркер менял state — откат на `In Progress` |
-| 6. Companion-переход | dispatcher | `boards.kanban.advance.build = "Done"` → Plane issue `In Progress → Done`, локальный `state: Done`; run фиксирует переход `by: companion, phase: build, board: kanban` |
-| 7. `Done → close` | dispatcher | следующий тик: `stateToPhase.Done = close` → `runPhase("close")` → проверка `protocol_gate --stage done`; состояние не меняется |
+| 6. Companion-переход | dispatcher | `boards.kanban.advance.build = "In Review"` → Plane issue `In Progress → In Review`; run фиксирует переход `by: companion, phase: build, board: kanban` |
+| 7. Авто-ветка/MR | dispatcher + GitLab | после pass шагов и перехода в `In Review` при `mr_files` создаётся ветка `T-NNNN-auto` и MR (`src/gitlab-auto.mjs`); MR merged → `gitlab-poll` переводит `In Review → In QA` |
+| 8. Приёмка | `In QA` | `boards.kanban.stateToPhase.In QA = accept`; QA заполняет evidence/`reviewed_by`/`verifier`, `gate done`; companion `In QA → Done`; `Done → close` выполняется автоматически (event queue откладывает `Done`, если тикет был busy) |
 
-Фактические особенности Kanban-ветки:
-
-- Companion переводит `In Progress` **сразу в `Done`**, минуя `In Review`; `In Review` в
-  `stateToPhase` Kanban нет — ручной перевод туда не запускает фазу.
-- `gate done` (evidence + `reviewed_by` не автор) проверяется **после** перевода в `Done`:
-  если не пройден, `run.phases.close.status = blocked`, но карточка остаётся `Done`.
-- `epics:check`, `backlog:check`, `refinement:check` диспетчер сам не запускает — это отдельные
-  проверки результата BA/PM.
+`In Review` на Kanban ждёт merge MR и фазу не запускает; `gate done` проверяется в `accept` до перевода в `Done`; `epics:check`, `backlog:check`, `refinement:check` остаются отдельными проверками.
 
 ## Пример Б. Реализация другой user story в Sprint (`T-1002`)
 
@@ -99,15 +93,14 @@ New ──▶ Refining ──▶ Review ──▶ Ready (DoR)
 | 4. Шаги | `In Dev` | `phaseExecute`: шаги плана, заполнение STAR, команда проверки, слепой `verifier-step-critic` на каждый шаг, затем `gate steps` |
 | 5. StateGuard | `In Dev` | попытка воркера сменить state откатывается |
 | 6. Companion advance | `In Dev → In Review` | `boards.sprint.advance.build = "In Review"` → Plane issue переведён в `In Review`, локальный `state:` зеркалится; `run.build = done` |
-| 7. MR | `In Review` / `In QA` / `In Dev` | `src/gitlab.mjs` + `/hooks/gitlab`: MR open/reopen с `T-1002` из `In Dev` → `In Review` + advisory `FACTORY-REVIEW` одному коллеге той же позиции; MR merged → `In QA`; MR closed без merge из `In Review` → `In Dev`. Живого GitLab нет: ветки/MR агенты сами не создают; обработчик проверен unit-тестами |
+| 7. MR | `In Review` / `In QA` / `In Dev` | `src/gitlab-auto.mjs`: после build создаётся ветка `T-NNNN-auto` и MR (`mr_files`); `src/gitlab-poll.mjs`: MR open/close/merge → `In Dev→In Review`, `In Review→In Dev`, `In Review→In QA`; advisory review коллеге; live T-0233/T-0234/T-0235/T-0236/T-0237 |
 | 8. Приёмка | `In QA` | `stateToPhase.In QA = accept` → `phaseAccept`: нужен active `qa-manual-explorer-1` (`wolf-qa`); QA заполняет `## Доказательства`, ставит `reviewed_by: qa-manual-explorer-1` и `verifier: "pass (DoD)"`, проходит `gate done` (≤2 попыток) |
 | 9. Companion advance | `In QA → Done` | `boards.sprint.advance.accept = "Done"` → Plane `Done`, локальный `state: Done`, переход `by: companion, phase: accept` |
 | 10. Закрытие | `Done` | `stateToPhase.Done = close` → `runPhase("close")` → `gate done`; состояние не меняется, `run.close = done` |
 
-`Blocked` не отображается в фазу — тикет ждёт. Возврат `In Review → In Dev` / `In QA → In Dev`
-описан в `boards.json`, но из-за `run.phases[phase].status = done` повторный `build` на том же
-`run` будет пропущен: для переделки нужно сбрасывать/удалять запись run. `In Review` без события
-GitLab сам по себе ничего не запускает.
+`Blocked` не отображается в фазу — тикет ждёт. При QA rework companion возвращает
+`In QA → In Dev` (или `Blocked`) и очищает `build/accept/close` в run — повторный build
+запускается автоматически; `In Review` без merge MR сам по себе фазу не запускает.
 
 ## Live-подтверждение
 

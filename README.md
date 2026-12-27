@@ -190,14 +190,18 @@ make test            # unit-тесты (Node >= 22)
   (ранее по T-0233 был advisory fail из-за расхождения репозиториев).
 - **Enforcement R-07** (`src/r07.mjs`, `Dispatcher.runPhase`, `tools/protocol_gate.py` стадии
   dor/plan, `FACTORY_ADRS_FILE`): архитектурный триггер без Accepted ADR блокирует фазу (`run.blocked`)
-  и гейт; ссылка `ADR-NNNN` в шапке/тикете/плане; self-test 10/10 + `test/r07.test.mjs` (93 теста).
-- **`src/staff-auto.mjs` → автономный найм/активация**: `ensureStaff` вызывается автоматически
-  из `serve` на старте и по таймеру (`staffAuto: true`, `staffPollMs: 300000`) и из
-  `project:init --apply`: нанимает отсутствующие слоты, пересоздаёт сессии с неверной
-  моделью/агентом, создаёт `SKILL.md` scaffold и переводит `teach/initialized → active`
-  (`tools_denied` без skill). Ручной `staff:ensure --apply` больше не обязателен. Live 2026-12-27:
-  удалён state `qa-manual-explorer-2` → рестарт `serve` → `[staff-auto] qa-manual-explorer-2: нанят -> active`,
-  `vision-verifier-*: пересоздан -> active`, итог `active=35/35, нанято=1, пересоздано=2, ошибок=0`.
+  и гейт; ссылка `ADR-NNNN` в шапке/тикете/плане; self-test 10/10 + `test/r07.test.mjs` (97 тестов).
+- **`src/staff-auto.mjs` → автономный найм/активация + реальный авто-Teach**: `ensureStaff`
+  вызывается автоматически из `serve` на старте и по таймеру (`staffAuto: true`, `staffPollMs: 300000`)
+  и из `project:init --apply`: нанимает отсутствующие слоты, пересоздаёт сессии с неверной
+  моделью/агентом; для новых/неактивных не-`tools_denied` слотов отправляет `FACTORY-TEACH`
+  (`teachPrompt`) в OpenCode-сессию, ждёт ответ (`waitTeachReply`), проверяет `SKILL.md`
+  (`validateTeachSkill`: размер, `http(s)`-источники, привязка к роли/слоту) и только затем
+  `teachCheck` → `active`; при ошибке слот остаётся `initialized`, `failed++`. Ручной
+  `staff:ensure --apply` не обязателен. Live 2026-12-27: удалены state и skill `qa-manual-explorer-2`
+  → рестарт `serve` → `[staff-auto] qa-manual-explorer-2: запуск реального Teach …` →
+  `нанят -> active (Teach)`; агент создал `SKILL.md` 6290 B с `https://…` источниками,
+  `active=35/35, ошибок=0`.
 - **Advisory review авто-MR** (`src/gitlab-poll.mjs`): если MR открыт, когда тикет уже `In Review`
   (авто-ветка создаётся после companion-перехода), poller всё равно шлёт `FACTORY-REVIEW`
   коллеге той же должности (`architect-solution → architect-review` и т.п.) без смены state;

@@ -1,0 +1,22 @@
+<mxfile>
+  <diagram id="Hrrc_jKyjFSm4B2lp8ty" name="Page-1">
+    <mxGraphModel dx="1100" dy="600" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1060" pageHeight="500" background="#ffffff" math="0" shadow="0">
+  <root>
+    <mxCell id="0"/>
+    <mxCell id="1" parent="0"/>
+    <mxCell id="plane" value="&lt;b&gt;Plane&lt;/b&gt;&lt;br&gt;задачи · статусы&lt;br&gt;Project Pages" style="rounded=1;whiteSpace=wrap;html=1;arcSize=14;strokeWidth=2;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;fontColor=#1f2937;" vertex="1" parent="1"><mxGeometry x="30" y="85" width="200" height="125" as="geometry"/></mxCell>
+    <mxCell id="disp" value="&lt;b&gt;Dispatcher :4310&lt;/b&gt;&lt;br&gt;фазы · гейты&lt;br&gt;stateGuard" style="rounded=1;whiteSpace=wrap;html=1;arcSize=14;strokeWidth=2.5;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=16;fontColor=#1f2937;" vertex="1" parent="1"><mxGeometry x="360" y="80" width="250" height="135" as="geometry" /></mxCell>
+    <mxCell id="actor" value="" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;strokeColor=#9673a6;fillColor=#e1d5e7;strokeWidth=2;" vertex="1" parent="1"><mxGeometry x="888" y="14" width="48" height="56" as="geometry" /></mxCell>
+    <mxCell id="actorN" value="×35" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontStyle=1;fontSize=14;fontColor=#6b3f8a;" vertex="1" parent="1"><mxGeometry x="940" y="30" width="48" height="24" as="geometry" /></mxCell>
+    <mxCell id="open" value="&lt;b&gt;OpenCode&lt;/b&gt;&lt;br&gt;35 агентов&lt;br&gt;фрейм + SKILL.md" style="rounded=1;whiteSpace=wrap;html=1;arcSize=14;strokeWidth=2;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=15;fontColor=#1f2937;" vertex="1" parent="1"><mxGeometry x="800" y="90" width="220" height="115" as="geometry" /></mxCell>
+    <mxCell id="gitlab" value="&lt;b&gt;GitLab&lt;/b&gt;&lt;br&gt;ветка T-NNNN-auto&lt;br&gt;MR · review · merge" style="rounded=1;whiteSpace=wrap;html=1;arcSize=14;strokeWidth=2;fillColor=#f8cecc;strokeColor=#b85450;fontSize=15;fontColor=#1f2937;" vertex="1" parent="1"><mxGeometry x="350" y="340" width="270" height="110" as="geometry" /></mxCell>
+    <mxCell id="ws" value="&lt;b&gt;Workspace&lt;/b&gt;&lt;br&gt;файлы продукта&lt;br&gt;правит агент" style="rounded=1;whiteSpace=wrap;html=1;arcSize=14;strokeWidth=2;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;fontColor=#1f2937;" vertex="1" parent="1"><mxGeometry x="800" y="340" width="220" height="110" as="geometry" /></mxCell>
+    <mxCell id="gh" value="&lt;b&gt;GitHub · этот репозиторий&lt;/b&gt;&lt;br&gt;код самой фабрики&lt;br&gt;не путать с workspace" style="shape=note;whiteSpace=wrap;html=1;size=18;dashed=1;fillColor=#f5f5f5;strokeColor=#666666;fontColor=#333333;fontSize=13;" vertex="1" parent="1"><mxGeometry x="30" y="340" width="200" height="110" as="geometry"/></mxCell>
+    <mxCell id="e1" value="webhook / poll&lt;br&gt;⇄ статус" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeWidth=2;strokeColor=#4b5563;fontSize=12.5;fontColor=#374151;labelBackgroundColor=#ffffff;startArrow=block;startFill=1;endArrow=block;endFill=1;verticalAlign=bottom;labelPlacement=auto;" edge="1" parent="1" source="plane" target="disp"><mxGeometry relative="1" as="geometry"/></mxCell>
+    <mxCell id="e2" value="задача ⇄ ответ" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeWidth=2;strokeColor=#4b5563;fontSize=12.5;fontColor=#374151;labelBackgroundColor=#ffffff;startArrow=block;startFill=1;endArrow=block;endFill=1;verticalAlign=bottom;labelPlacement=auto;" edge="1" parent="1" source="disp" target="open"><mxGeometry relative="1" as="geometry"/></mxCell>
+    <mxCell id="e3" value="mr_files → MR ⇄ факты" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeWidth=2;strokeColor=#4b5563;fontSize=12.5;fontColor=#374151;labelBackgroundColor=#ffffff;startArrow=block;startFill=1;endArrow=block;endFill=1;labelPlacement=auto;" edge="1" parent="1" source="disp" target="gitlab"><mxGeometry relative="1" as="geometry"/></mxCell>
+    <mxCell id="e4" value="правит файлы" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeWidth=2;strokeColor=#4b5563;fontSize=12.5;fontColor=#374151;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;labelPlacement=auto;" edge="1" parent="1" source="open" target="ws"><mxGeometry relative="1" as="geometry"/></mxCell>
+  </root>
+</mxGraphModel>
+  </diagram>
+</mxfile>

@@ -299,3 +299,17 @@ test("plane event maps ticket and phase; signature verify works", () => {
   assert.equal(verifyPlaneSignature(raw, sig, secret), true);
   assert.equal(verifyPlaneSignature(raw, "deadbeef", secret), false);
 });
+
+test("Dispatcher.ask fails fast on provider context overflow / compaction failure", async () => {
+  const makeClient = (messages) => ({ prompt: async () => {}, waitSession: async () => {}, messages: async () => messages });
+  const client = makeClient([
+    { type: "assistant", time: { created: Date.now() }, finish: "error", content: [], error: { message: "request exceeds the context window: prompt (28025 tokens) + max tokens (5852)" } },
+  ]);
+  await assert.rejects(() => Dispatcher.prototype.ask.call({ client, sleep: async () => {} }, "ses_x", "hi"), /переполнение контекста/);
+  const client2 = makeClient([
+    { id: "m", type: "compaction", status: "failed", time: { created: Date.now() }, error: { message: "compaction.unavailable: Nothing to compact yet" } },
+  ]);
+  await assert.rejects(() => Dispatcher.prototype.ask.call({ client: client2, sleep: async () => {} }, "ses_y", "hi"), /компактация не удалась/);
+  const client3 = makeClient([{ type: "assistant", time: { created: Date.now() }, content: [{ type: "text", text: '{"verdict":"pass"}' }] }]);
+  assert.match(await Dispatcher.prototype.ask.call({ client: client3, sleep: async () => {} }, "ses_z", "hi"), /pass/);
+});

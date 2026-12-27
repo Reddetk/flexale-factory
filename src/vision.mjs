@@ -137,11 +137,70 @@ function fileSig(parts) {
   return createHash("sha1").update(parts.join("\u0000")).digest("hex");
 }
 
-export async function visionTick({ dispatcher, apply = false, diagramsDir = "diagrams", stateDir = null, statePath = null, log = () => {} }) {
+export function loadVisionConfig(root, env = process.env) {
+  const cfg = readJson(join(root, "config", "vision.json"), {});
+  return {
+    baseUrl: env.VISION_BASE_URL || cfg.baseUrl || "",
+    model: env.VISION_MODEL || cfg.model || "qwen4",
+    maxTokens: Number(env.VISION_MAX_TOKENS || cfg.maxTokens || 600),
+    temperature: cfg.temperature ?? 0,
+    timeoutMs: Number(cfg.timeoutMs || 120000),
+    fallbackToSlot: cfg.fallbackToSlot === true,
+  };
+}
+
+// Прямой вызов локального vision-эндпоинта (OpenAI-compatible): без системного промпта OpenCode
+// (~18-20k токенов), поэтому помещается в n_ctx=12288 и не уходит в цикл компактации.
+export async function callLocalVision({ cfg, prompt, pngPath, fetchImpl = fetch }) {
+  const b64 = readFileSync(pngPath).toString("base64");
+  const url = `${String(cfg.baseUrl).replace(/\/$/, "")}/chat/completions`;
+  const res = await fetchImpl(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      model: cfg.model,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: prompt },
+            { type: "image_url", image_url: { url: `data:image/png;base64,${b64}` } },
+          ],
+        },
+      ],
+      max_tokens: cfg.maxTokens,
+      temperature: cfg.temperature,
+    }),
+    signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(cfg.timeoutMs) : undefined,
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`vision endpoint HTTP ${res.status}: ${text.slice(0, 300)}`);
+  let j;
+  try {
+    j = JSON.parse(text);
+  } catch {
+    throw new Error(`vision endpoint вернул не JSON: ${text.slice(0, 200)}`);
+  }
+  const content = j.choices?.[0]?.message?.content;
+  if (!content) throw new Error(`vision endpoint пустой content: ${text.slice(0, 200)}`);
+  return { text: String(content), usage: j.usage || null };
+}
+
+export async function visionTick({
+  dispatcher,
+  apply = false,
+  diagramsDir = "diagrams",
+  stateDir = null,
+  statePath = null,
+  visionCfg = null,
+  fetchImpl = fetch,
+  log = () => {},
+}) {
   const workspace = dispatcher.workspace;
   const rootState = stateDir || join(dispatcher.root || workspace, dispatcher.factory?.stateDir || "state");
   const artDir = join(rootState, "vision");
   const ledgerPath = statePath || join(rootState, "vision.json");
+  const cfg = visionCfg === null ? loadVisionConfig(dispatcher.root || workspace) : visionCfg;
   const ledger = readJson(ledgerPath, {});
   const specs = listDiagramSpecs(workspace, diagramsDir);
   const res = { ok: true, items: specs.length, processed: 0, passed: 0, failed: 0, unchanged: 0, skipped: 0, errors: 0, results: [] };
@@ -167,7 +226,8 @@ export async function visionTick({ dispatcher, apply = false, diagramsDir = "dia
       log(`[vision] ${name}: нет слота vision-verifier для ${item.spec.diagram}`);
       continue;
     }
-    const sig = fileSig([JSON.stringify(item.spec), ticketText, planText, slot.id]);
+    const rendererHash = createHash("sha1").update(readText(join(workspace, "tools", "vision_render.py"))).digest("hex");
+    const sig = fileSig([JSON.stringify(item.spec), ticketText, planText, slot.id, rendererHash, cfg.baseUrl || "", cfg.model || ""]);
     if (ledger[name]?.sig === sig) {
       res.unchanged++;
       continue;
@@ -199,48 +259,78 @@ export async function visionTick({ dispatcher, apply = false, diagramsDir = "dia
       continue;
     }
     const pngRel = relative(workspace, outPng).replace(/\\/g, "/");
-    const b64 = readFileSync(outPng).toString("base64");
-    // Каждый рендер проверяется в свежей сессии: история с base64-картинками переполняет контекст 32k (basalt/qwen4).
-    let sessionID = state.sessionID;
-    if (dispatcher.client?.createSession) {
-      try {
-        const fresh = await dispatcher.client.createSession({
-          title: `vision:${basename(name, ".json")}`,
-          agent: state.agent || "factory-verifier",
-          model: { providerID: state.providerID, id: state.modelID },
-          location: { directory: workspace },
-          permissions: state.permissions,
-          metadata: { factory: { slot: slot.id, position: slot.position, specialization: slot.specialization, ephemeral: "vision" } },
-        });
-        if (fresh?.id) sessionID = fresh.id;
-      } catch (e) {
-        log(`[vision] ${name}: новая сессия не создана (${e.message}), использую сессию слота`);
-      }
-    }
     const prompt = buildVisionPrompt({ item, slot, ws: workspace, ticketText, planText, pngRel });
-    const files = [{ uri: `data:image/png;base64,${b64}`, name: `${basename(name, ".json")}.png`, description: `Рендер ${name}` }];
     res.processed++;
     let reply = "";
-    try {
-      reply = await dispatcher.ask(sessionID, prompt, files);
-    } catch (e) {
-      res.errors++;
-      res.ok = false;
-      log(`[vision] ${name}: ${slot.id} не ответил: ${e.message}`);
-      continue;
+    let engine = "slot";
+    let usage = null;
+    if (cfg.baseUrl) {
+      try {
+        const direct = await callLocalVision({ cfg, prompt, pngPath: outPng, fetchImpl });
+        reply = direct.text;
+        usage = direct.usage;
+        engine = `${cfg.model}-direct`;
+        log(`[vision] ${name}: ${slot.id} -> ${cfg.model} напрямую (${usage?.prompt_tokens ?? "?"}p/${usage?.completion_tokens ?? "?"}c)`);
+      } catch (e) {
+        log(`[vision] ${name}: прямой ${cfg.model} не ответил (${e.message})`);
+        if (!cfg.fallbackToSlot) {
+          res.errors++;
+          res.ok = false;
+          ledger[name] = { sig, slot: slot.id, verdict: "error", engine: `${cfg.model}-direct`, error: e.message.slice(0, 300), png: pngRel, at: new Date().toISOString() };
+          continue;
+        }
+      }
+    }
+    let sessionID = state.sessionID;
+    if (!reply) {
+      // Fallback: свежая мини-сессия без 105 скиллов/AGENTS.md workspace (но системный промпт OpenCode ~18-20k
+      // может не влезть в n_ctx локальной модели — предпочитаем прямой вызов выше).
+      if (dispatcher.client?.createSession) {
+        const sandbox = join(rootState, "vision", "session");
+        const agentSrc = [join(dispatcher.root || workspace, "templates", "agents", "factory-verifier.md"), join(workspace, "templates", "agents", "factory-verifier.md")].find((p) => existsSync(p));
+        if (agentSrc) {
+          try {
+            mkdirSync(join(sandbox, ".opencode", "agents"), { recursive: true });
+            writeFileSync(join(sandbox, ".opencode", "agents", "factory-verifier.md"), readFileSync(agentSrc, "utf8"), "utf8");
+            const fresh = await dispatcher.client.createSession({
+              title: `vision:${basename(name, ".json")}`,
+              agent: state.agent || "factory-verifier",
+              model: { providerID: state.providerID, id: state.modelID },
+              location: { directory: sandbox },
+              permissions: state.permissions,
+              metadata: { factory: { slot: slot.id, position: slot.position, specialization: slot.specialization, ephemeral: "vision" } },
+            });
+            if (fresh?.id) sessionID = fresh.id;
+          } catch (e) {
+            log(`[vision] ${name}: новая сессия не создана (${e.message}), использую сессию слота`);
+          }
+        } else {
+          log(`[vision] ${name}: нет templates/agents/factory-verifier.md — использую сессию слота`);
+        }
+      }
+      const files = [{ uri: `data:image/png;base64,${readFileSync(outPng).toString("base64")}`, name: `${basename(name, ".json")}.png`, description: `Рендер ${name}` }];
+      try {
+        reply = await dispatcher.ask(sessionID, prompt, files);
+        engine = "slot-fallback";
+      } catch (e) {
+        res.errors++;
+        res.ok = false;
+        log(`[vision] ${name}: ${slot.id} не ответил: ${e.message}`);
+        continue;
+      }
     }
     const verdict = parseVisionVerdict(reply);
     if (!verdict) {
       res.failed++;
-      ledger[name] = { sig, slot: slot.id, verdict: "fail", missing: ["модель не вернула JSON-вердикт"], reasons: [String(reply).replace(/\s+/g, " ").slice(0, 300)], png: pngRel, at: new Date().toISOString() };
-      log(`[vision] ${name}: без JSON-вердикта (${slot.id})`);
+      ledger[name] = { sig, slot: slot.id, verdict: "fail", engine, missing: ["модель не вернула JSON-вердикт"], reasons: [String(reply).replace(/\s+/g, " ").slice(0, 300)], png: pngRel, at: new Date().toISOString() };
+      log(`[vision] ${name}: без JSON-вердикта (${engine})`);
     } else {
       if (verdict.verdict === "pass") res.passed++;
       else res.failed++;
-      ledger[name] = { sig, slot: slot.id, ...verdict, png: pngRel, at: new Date().toISOString() };
-      log(`[vision] ${name}: ${verdict.verdict} (${slot.id})${verdict.missing.length ? " missing=" + verdict.missing.join("; ") : ""}${verdict.reasons.length ? " reasons=" + verdict.reasons.join("; ").slice(0, 240) : ""}`);
+      ledger[name] = { sig, slot: slot.id, ...verdict, engine, png: pngRel, at: new Date().toISOString() };
+      log(`[vision] ${name}: ${verdict.verdict} (${engine})${verdict.missing.length ? " missing=" + verdict.missing.join("; ") : ""}${verdict.reasons.length ? " reasons=" + verdict.reasons.join("; ").slice(0, 240) : ""}`);
     }
-    res.results.push({ name, slot: slot.id, ...(verdict || { verdict: "error" }), png: pngRel });
+    res.results.push({ name, slot: slot.id, ...(verdict || { verdict: "error" }), engine, png: pngRel });
   }
   if (apply && res.processed) {
     mkdirSync(dirname(ledgerPath), { recursive: true });

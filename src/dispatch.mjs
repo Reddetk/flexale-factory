@@ -253,10 +253,23 @@ export class Dispatcher {
     for (let i = 0; i < 5; i++) {
       await this.client.waitSession(sessionID);
       const msgs = await this.client.messages(sessionID);
-      const m = (msgs || []).find((x) => x.type === "assistant" && (x.time?.created ?? 0) >= since);
+      const recent = (msgs || []).filter((x) => (x.time?.created ?? 0) >= since);
+      const m = recent.find((x) => x.type === "assistant");
       if (m) {
+        if (m.error || m.finish === "error") {
+          const errMsg = m.error?.message || m.finish || "error";
+          const hint = /context window|max_tokens|fit-max-tokens/i.test(errMsg) ? " (переполнение контекста)" : "";
+          throw new Error(`ассистент вернул ошибку${hint}: ${String(errMsg).slice(0, 300)}`);
+        }
         const out = (m.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n").trim();
         if (out) return out;
+      }
+      // Цикл компактации или падение сессии: не ждём 5 итераций, выходим сразу с причиной.
+      const failed = recent.find((x) => (x.type === "idle" && x.outcome === "failed") || (x.type === "compaction" && x.status === "failed") || x.error);
+      if (failed) {
+        const errMsg = failed.error?.message || failed.message || failed.reason || failed.outcome || failed.status || "failed";
+        const hint = /context window|max_tokens|fit-max-tokens/i.test(errMsg) ? " (переполнение контекста)" : /compaction/i.test(String(failed.type) + errMsg) ? " (компактация не удалась)" : "";
+        throw new Error(`сессия ${sessionID} упала${hint}: ${String(errMsg).slice(0, 300)}`);
       }
       await this.sleep(500);
     }

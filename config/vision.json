@@ -1,0 +1,9 @@
+{
+  "$comment": "Локальная vision-модель для проверки отрендеренных BPMN/state-machine диаграмм. Прямой OpenAI-compatible вызов (chat/completions, картинка как image_url data URL) без системного промпта OpenCode (~18–20k токенов): у basalt/qwen4 n_ctx=12288, поэтому прямой промпт ~400–800 токенов помещается и не уходит в цикл компактации. fallbackToSlot=false: при недоступном эндпоинте фиксируем error, а не будим сессию слота (она не влезет в 12k).",
+  "baseUrl": "http://127.0.0.1:18435/v1",
+  "model": "qwen4",
+  "maxTokens": 600,
+  "temperature": 0,
+  "timeoutMs": 120000,
+  "fallbackToSlot": false
+}

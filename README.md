@@ -155,12 +155,18 @@ make test            # unit-тесты (Node >= 22)
   `points` в `config/backlog.json` и голоса в `state/estimation.json`; в `serve` — `estimationAuto`
   (`estimationPollMs` 2 мин); `config/backlog.json` — `capacity_per_sprint_sp: 2000` (2000 SP =
   спринт), `backlog:plan` пропускает ready-элементы без `points`; правила — `team/estimation.md`.
-- `src/vision.mjs` + `tools/vision_render.py` — **vision-verifier**: рендер BPMN/state-machine
-  JSON-спек (`diagrams/*.json`) в SVG/PNG (Pillow) и проверка изображения зрением слотами
-  `vision-verifier-*` (PNG прикрепляется к `PromptInput.FileAttachment` data URL); вердикт JSON
-  (`verdict: pass|fail`, `missing`, `reasons`) в `state/vision.json`; `vision:validate`,
-  `vision:tick --apply`; live-рендер проверен, live-ответ слота `basalt/qwen4` не получен
-  (сессия не отдала ассистентский ответ — тот же сбой, что у `dod-agent`).
+- `src/vision.mjs` + `config/vision.json` + `tools/vision_render.py` — **vision-verifier**: рендер
+  BPMN/state-machine JSON-спек (`diagrams/*.json`) в SVG/PNG (Pillow, шрифт с кириллицей,
+  квадратичные кривые и автоподбор стороны/места подписи без наложений) и проверка изображения
+  локальным `basalt/qwen4` **напрямую** через OpenAI-compatible `/v1/chat/completions`
+  (`image_url` data URL, без системного промпта OpenCode): `~2.5k` токенов промпта при
+  `n_ctx=12288`, ответ за ~4–8 с. Fallback на слот (`dispatcher.ask`) только при
+  `fallbackToSlot: true`; в `Dispatcher.ask` — fail-fast на `error`/`outcome=failed`/провал
+  компактации (без 5 холостых итераций). Вердикт JSON (`verdict: pass|fail`, `missing`,
+  `reasons`, `engine`) в `state/vision.json`; `vision:validate`, `vision:tick --apply`.
+  Live 2026-12-27: `factory-build-flow.bpmn` + `factory-sprint-lifecycle.state-machine` — оба
+  `pass` через `qwen4-direct` (2.5k prompt/500 completion токенов, 16 с на две диаграммы);
+  глобальный конфиг Qwen приведён к фактическому `limit: {context: 12288, output: 2048}`.
 - `src/pbr.mjs` — **PBR-автодиспетчер** (`pbrAuto` в `serve`, `pbr:tick`): будит New/Refining/Review/Ready
   ответственные слоты (researcher/BA/SA+architect/PM), применяет JSON-решение с валидацией
   `refinement.json`; live на тестовом PB-902: `Refining→Review→Ready→Refining`.

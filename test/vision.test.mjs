@@ -189,3 +189,108 @@ test("visionTick records fail verdict and skips inactive verifier", async () => 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("visionTick creates a fresh minimal sandbox session (no workspace skills/AGENTS.md) with factory-verifier agent", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-vision-sandbox-"));
+  try {
+    mkdirSync(join(dir, "tools"), { recursive: true });
+    cpSync(new URL("../workspace-template/tools/vision_render.py", import.meta.url), join(dir, "tools", "vision_render.py"));
+    mkdirSync(join(dir, "templates", "agents"), { recursive: true });
+    writeFileSync(join(dir, "templates", "agents", "factory-verifier.md"), "---\ndescription: v\nmode: primary\n---\nreturn json\n", "utf8");
+    mkdirSync(join(dir, "diagrams"), { recursive: true });
+    writeFileSync(join(dir, "diagrams", "s.json"), JSON.stringify(states), "utf8");
+    const slots = [{ id: "vision-verifier-state-machine-vision", position: "vision-verifier", specialization: "state-machine-vision" }];
+    let seenSession = null;
+    let seenLocation = null;
+    const client = {
+      async createSession(input) {
+        seenLocation = input.location.directory;
+        assert.equal(existsSync(join(seenLocation, ".opencode", "agents", "factory-verifier.md")), true);
+        assert.equal(input.agent, "factory-verifier");
+        return { id: "ses_fresh" };
+      },
+    };
+    const dispatcher = {
+      root: dir,
+      workspace: dir,
+      slots,
+      client,
+      requireActiveSlot: () => ({ sessionID: "ses_slot", status: "active", agent: "factory-verifier", providerID: "basalt", modelID: "qwen4" }),
+      async ask(sessionID, prompt, files) {
+        seenSession = sessionID;
+        assert.match(files[0].uri, /^data:image\/png;base64,/);
+        return '{"stage":"vision","verdict":"pass","diagram":"diagrams/s.json","missing":[],"reasons":[]}';
+      },
+    };
+    const r = await visionTick({ dispatcher, apply: true });
+    assert.equal(r.passed, 1);
+    assert.equal(seenSession, "ses_fresh");
+    assert.equal(seenLocation, join(dir, "state", "vision", "session"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("visionTick prefers direct local endpoint (no OpenCode session), falls back to slot when allowed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-vision-direct-"));
+  try {
+    mkdirSync(join(dir, "tools"), { recursive: true });
+    cpSync(new URL("../workspace-template/tools/vision_render.py", import.meta.url), join(dir, "tools", "vision_render.py"));
+    mkdirSync(join(dir, "config"), { recursive: true });
+    mkdirSync(join(dir, "diagrams"), { recursive: true });
+    writeFileSync(join(dir, "diagrams", "s.json"), JSON.stringify(states), "utf8");
+    writeFileSync(join(dir, "config", "vision.json"), JSON.stringify({ baseUrl: "http://vision.local/v1", model: "qwen4", maxTokens: 600, temperature: 0, timeoutMs: 1000, fallbackToSlot: false }), "utf8");
+    const slots = [{ id: "vision-verifier-state-machine-vision", position: "vision-verifier", specialization: "state-machine-vision" }];
+    let asks = 0;
+    const dispatcher = {
+      root: dir,
+      workspace: dir,
+      slots,
+      requireActiveSlot: () => ({ sessionID: "ses_slot", status: "active", providerID: "basalt", modelID: "qwen4" }),
+      async ask() {
+        asks++;
+        throw new Error("slot не должен вызываться при прямом ответе");
+      },
+    };
+    const calls = [];
+    const fetchOk = async (url, init) => {
+      const body = JSON.parse(init.body);
+      calls.push({ url, body });
+      return { ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: '{"stage":"vision","verdict":"pass","missing":[],"reasons":[]}' } }], usage: { prompt_tokens: 433, completion_tokens: 40 } }) };
+    };
+    const r = await visionTick({ dispatcher, apply: true, fetchImpl: fetchOk });
+    assert.equal(r.passed, 1);
+    assert.equal(asks, 0);
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].url, /vision\.local\/v1\/chat\/completions$/);
+    const content = calls[0].body.messages[0].content;
+    assert.match(content[0].text, /FACTORY-TICKET/);
+    assert.match(content[1].image_url.url, /^data:image\/png;base64,/);
+    const ledger = JSON.parse(readFileSync(join(dir, "state", "vision.json"), "utf8"));
+    assert.equal(ledger["diagrams/s.json"].engine, "qwen4-direct");
+    assert.equal(ledger["diagrams/s.json"].verdict, "pass");
+
+    // fallbackToSlot=true: эндпоинт упал -> уходит в слот
+    writeFileSync(join(dir, "config", "vision.json"), JSON.stringify({ baseUrl: "http://vision.local/v1", model: "qwen4", fallbackToSlot: true }), "utf8");
+    rmSync(join(dir, "state", "vision.json"), { force: true });
+    const dispatcherFallback = { ...dispatcher, async ask(sessionID, prompt, files) { asks++; assert.match(files[0].uri, /^data:image\/png;base64,/); return '{"stage":"vision","verdict":"fail","missing":["нет start"],"reasons":["не видно"]}'; } };
+    const fetchFail = async () => ({ ok: false, status: 503, text: async () => "model loading" });
+    const r2 = await visionTick({ dispatcher: dispatcherFallback, apply: true, fetchImpl: fetchFail });
+    assert.equal(r2.failed, 1);
+    assert.equal(asks, 1);
+    const ledger2 = JSON.parse(readFileSync(join(dir, "state", "vision.json"), "utf8"));
+    assert.equal(ledger2["diagrams/s.json"].engine, "slot-fallback");
+    assert.deepEqual(ledger2["diagrams/s.json"].missing, ["нет start"]);
+
+    // fallbackToSlot=false: эндпоинт упал -> error без вызова слота
+    writeFileSync(join(dir, "config", "vision.json"), JSON.stringify({ baseUrl: "http://vision.local/v1", model: "qwen4", fallbackToSlot: false }), "utf8");
+    rmSync(join(dir, "state", "vision.json"), { force: true });
+    const before = asks;
+    const r3 = await visionTick({ dispatcher: dispatcherFallback, apply: true, fetchImpl: fetchFail });
+    assert.equal(r3.ok, false);
+    assert.equal(r3.errors, 1);
+    assert.equal(asks, before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

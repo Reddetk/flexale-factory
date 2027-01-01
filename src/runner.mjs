@@ -15,8 +15,9 @@ import { estimationTick } from "./estimation.mjs";
 // Авто-завершение Teach: как только слот написал SKILL.md >= minBytes, слот становится active (без ручного --apply).
 export function autoFinishTeach({ dispatcher, factory, apply = true, log = () => {} }) {
   const finished = [];
+  const stateBase = dispatcher.stateDir || resolve(dispatcher.root, factory.stateDir || "state");
   for (const slot of dispatcher.slots || []) {
-    const st = readWorkplaceState(resolve(dispatcher.root, factory.stateDir || "state"), slot.id);
+    const st = readWorkplaceState(stateBase, slot.id);
     if (!st || st.status !== "teach") continue;
     const r = teachCheck({
       slot,
@@ -25,6 +26,7 @@ export function autoFinishTeach({ dispatcher, factory, apply = true, log = () =>
       config: factory,
       apply,
       minBytes: factory.teach?.minSkillBytes ?? 200,
+      stateDir: stateBase,
     });
     if (r.ok && apply) {
       finished.push(slot.id);
@@ -113,7 +115,8 @@ export async function tickOnce({ dispatcher, workspace, factory, ingest = true, 
   // Основной триггер — webhook issue (eventItem); polling раз в N секунд — fallback.
   // Срабатывание на смену состояния (edge-trigger); dispatch: manual — opt-out.
   if (dispatcher.planeBoard) {
-    const seenPath = join(dispatcher.root, "state", "runner-seen.json");
+    const seenDir = dispatcher.stateDir || join(dispatcher.root, "state");
+    const seenPath = join(seenDir, "runner-seen.json");
     const serialized = existsSync(seenPath) ? readFileSync(seenPath, "utf8") : "";
     let seen = {};
     try {
@@ -122,7 +125,7 @@ export async function tickOnce({ dispatcher, workspace, factory, ingest = true, 
       seen = {};
     }
     const persistSeen = () => {
-      mkdirSync(join(dispatcher.root, "state"), { recursive: true });
+      mkdirSync(seenDir, { recursive: true });
       writeFileSync(seenPath, JSON.stringify(seen, null, 2) + "\n", "utf8");
     };
     if (!serialized) {
@@ -429,6 +432,8 @@ export function startServer({ dispatcher, factory, workspace, port = 4310, host 
         factory,
         slots: dispatcher.slots,
         client: dispatcher.client,
+        stateDir: dispatcher.stateDir || null,
+        projectKey: dispatcher.projectKey || null,
         log,
       });
       if (r.hired || r.recreated || r.activated || r.failed || reason === "startup") {

@@ -31,6 +31,9 @@ import { initWorkspace, checkWorkspace } from "./workspace.mjs";
 import { Dispatcher, phaseForState, parseFrontMatter } from "./dispatch.mjs";
 import { loadFormalConfig, runFormalCheck, validateFormalConfig } from "./formal.mjs";
 import { ingestInbox, tickOnce, startServer } from "./runner.mjs";
+import { startProjectRouter } from "./router.mjs";
+import { createIntakeTicket } from "./ticket-intake.mjs";
+import { formatProjectSummary, listProjectSessionLinks, listProjects, normalizeProjectKey, projectPm, projectStatePaths, readProjectMeta, resolveProjectWorkspace } from "./projects.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 try {
@@ -75,14 +78,24 @@ function loadAll(flags) {
   const models = loadJson(modelsPath);
   const workplaces = loadJsonFile(workplacesPath);
   const factory = loadJsonFile(factoryPath);
-  const workspace = resolve(
+  let workspace = resolve(
     ROOT,
     flags.workspace || process.env.FACTORY_WORKSPACE || factory.workspace,
   );
+  let stateDir = null;
+  let projectKey = null;
+  let projectMeta = null;
+  if (flags.project) {
+    projectKey = normalizeProjectKey(flags.project);
+    projectMeta = readProjectMeta(ROOT, projectKey);
+    if (!projectMeta) throw new Error(`проект ${projectKey} не зарегистрирован (state/projects/${projectKey}.json)`);
+    workspace = resolveProjectWorkspace(ROOT, projectKey, projectMeta);
+    stateDir = projectStatePaths(ROOT, projectKey).stateDir;
+  }
   const ocPath = opencodeConfigPath(flags);
   const opencode = JSON.parse(readFileSync(ocPath, "utf8"));
   const knownMcp = loadKnownMcp(ocPath);
-  return { models, workplaces, factory, workspace, opencode, knownMcp };
+  return { models, workplaces, factory, workspace, stateDir, projectKey, projectMeta, opencode, knownMcp };
 }
 
 function selectSlots(slots, only) {
@@ -818,7 +831,7 @@ function resolveModelsFor(flags, models, slots, catalog) {
 }
 
 async function cmdHire(flags) {
-  const { models, workplaces, factory, workspace, opencode, knownMcp } = loadAll(flags);
+  const { models, workplaces, factory, workspace, opencode, knownMcp, stateDir, projectKey } = loadAll(flags);
   const v = validateWorkplaces(workplaces, { aliases: Object.keys(models.aliases || {}), knownMcp });
   if (!v.ok) {
     for (const e of v.errors) console.log(`[FAIL] ${e}`);
@@ -867,6 +880,8 @@ async function cmdHire(flags) {
         knownMcp,
         globalDenyRules,
         apply,
+        stateDir,
+        projectKey,
       });
       if (r.action === "keep") console.log(`[keep] ${slot.id} -> ${r.sessionID} (${r.title || "?"})`);
       else if (r.action === "hired")
@@ -886,7 +901,7 @@ async function cmdHire(flags) {
 }
 
 async function cmdStaffEnsure(flags) {
-  const { models, workplaces, factory, workspace, opencode, knownMcp } = loadAll(flags);
+  const { models, workplaces, factory, workspace, opencode, knownMcp, stateDir, projectKey } = loadAll(flags);
   const v = validateWorkplaces(workplaces, { aliases: Object.keys(models.aliases || {}), knownMcp });
   if (!v.ok) {
     for (const e of v.errors) console.log(`[FAIL] ${e}`);
@@ -932,9 +947,11 @@ async function cmdStaffEnsure(flags) {
         globalDenyRules,
         apply: true,
         teach: false,
+        stateDir,
+        projectKey,
       });
       const createdSkill = slot.toolsDenied ? false : scaffoldSkill(slot, workspace);
-      const r = teachCheck({ slot, workspace, root: ROOT, config: factory, apply: true, minBytes: factory.teach?.minSkillBytes ?? 200 });
+      const r = teachCheck({ slot, workspace, root: ROOT, config: factory, apply: true, minBytes: factory.teach?.minSkillBytes ?? 200, stateDir });
       if (r.ok) active++;
       else {
         failed++;
@@ -951,7 +968,7 @@ async function cmdStaffEnsure(flags) {
 }
 
 async function cmdTeachCheck(flags) {
-  const { workplaces, factory, workspace, knownMcp, models } = loadAll(flags);
+  const { workplaces, factory, workspace, knownMcp, models, stateDir } = loadAll(flags);
   const v = validateWorkplaces(workplaces, { aliases: Object.keys(models.aliases || {}), knownMcp });
   if (!v.ok) {
     for (const e of v.errors) console.log(`[FAIL] ${e}`);
@@ -968,6 +985,7 @@ async function cmdTeachCheck(flags) {
       config: factory,
       apply,
       minBytes: factory.teach?.minSkillBytes ?? 200,
+      stateDir,
     });
     if (r.ok) console.log(`[ok] ${slot.id}: ${r.reason}`);
     else {
@@ -979,7 +997,7 @@ async function cmdTeachCheck(flags) {
 }
 
 export async function buildDispatcherContext(flags) {
-  const { models, workplaces, factory, workspace, knownMcp } = loadAll(flags);
+  const { models, workplaces, factory, workspace, knownMcp, stateDir, projectKey, projectMeta } = loadAll(flags);
   const v = validateWorkplaces(workplaces, { aliases: Object.keys(models.aliases || {}), knownMcp });
   if (!v.ok) throw new Error("штат невалиден: " + v.errors.join("; "));
   const client = new OpenCodeClient();
@@ -989,7 +1007,13 @@ export async function buildDispatcherContext(flags) {
   if (existsSync(planeCfgPath)) {
     try {
       const planeCfg = loadJsonFile(planeCfgPath);
-      planeBoard = await PlaneBoard.create({ root: ROOT, factory: { ...factory, plane: planeCfg }, env: process.env });
+      planeBoard = await PlaneBoard.create({
+        root: ROOT,
+        factory: { ...factory, plane: planeCfg },
+        env: process.env,
+        stateDir,
+        projectId: projectMeta?.plane?.projectId || null,
+      });
       if (planeBoard) console.log("[plane] подключён как источник истины тикетов/состояний");
     } catch (e) {
       console.log(`[warn] Plane недоступен (${e.message}); fallback на файлы тикетов`);
@@ -1003,9 +1027,85 @@ export async function buildDispatcherContext(flags) {
     boards,
     planeBoard,
     client,
+    stateDir,
+    projectKey,
     log: (m) => console.log(m),
   });
-  return { factory, workspace, slots: v.slots, client, dispatcher, planeBoard };
+  return { factory, workspace, slots: v.slots, client, dispatcher, planeBoard, stateDir, projectKey, projectMeta };
+}
+
+async function buildProjectContexts(flags) {
+  const { models, workplaces, factory, knownMcp } = loadAll({ ...flags, project: undefined });
+  const v = validateWorkplaces(workplaces, { aliases: Object.keys(models.aliases || {}), knownMcp });
+  if (!v.ok) throw new Error("штат невалиден: " + v.errors.join("; "));
+  const client = new OpenCodeClient();
+  const boards = loadJsonFile(resolve(flags.boards || join(ROOT, "config", "boards.json")));
+  const planeCfgPath = resolve(flags.plane || join(ROOT, "config", "plane.json"));
+  const planeCfg = existsSync(planeCfgPath) ? loadJsonFile(planeCfgPath) : null;
+  const makeContext = async ({ key, meta = null, workspace, stateDir = null, isDefault = false }) => {
+    let planeBoard = null;
+    if (planeCfg) {
+      try {
+        planeBoard = await PlaneBoard.create({
+          root: ROOT,
+          factory: { ...factory, plane: planeCfg },
+          env: process.env,
+          stateDir,
+          projectId: meta?.plane?.projectId || null,
+          onlyDefault: isDefault && !meta,
+        });
+      } catch (e) {
+        console.log(`[warn] Plane недоступен для ${key} (${e.message}); fallback на файлы тикетов`);
+      }
+    }
+    const dispatcher = new Dispatcher({
+      root: ROOT,
+      workspace,
+      slots: v.slots,
+      factory,
+      boards,
+      planeBoard,
+      client,
+      stateDir,
+      projectKey: meta ? key : null,
+      log: (m) => console.log(`[${key}] ${m}`),
+    });
+    return {
+      key,
+      isDefault,
+      workspace,
+      stateDir,
+      dispatcher,
+      planeBoard,
+      factory,
+      planeProjectId: meta?.plane?.projectId || planeBoard?.project?.id || null,
+    };
+  };
+  if (flags.project) {
+    const key = normalizeProjectKey(flags.project);
+    const meta = readProjectMeta(ROOT, key);
+    if (!meta) throw new Error(`проект ${key} не зарегистрирован`);
+    return [await makeContext({ key, meta, workspace: resolveProjectWorkspace(ROOT, key, meta), stateDir: projectStatePaths(ROOT, key).stateDir })];
+  }
+  const defaultWorkspace = resolve(flags.workspace || process.env.FACTORY_WORKSPACE || factory.workspace);
+  const contexts = [await makeContext({ key: "FACTORY", workspace: defaultWorkspace, stateDir: null, isDefault: true })];
+  for (const meta of listProjects(ROOT)) {
+    const key = normalizeProjectKey(meta.identifier || meta.key);
+    if (!key) continue;
+    if (!meta.workspace) {
+      console.log(`[warn] проект ${key}: нет workspace в state/projects/${key}.json — пропуск (перезапусти project:init --apply)`);
+      continue;
+    }
+    contexts.push(
+      await makeContext({
+        key,
+        meta,
+        workspace: resolveProjectWorkspace(ROOT, key, meta),
+        stateDir: projectStatePaths(ROOT, key).stateDir,
+      }),
+    );
+  }
+  return contexts;
 }
 
 function loadPlaneContext(flags) {
@@ -1040,21 +1140,77 @@ async function cmdProjectInit(flags) {
     return 1;
   }
   const factory = loadJsonFile(resolve(flags.factory || join(ROOT, "config", "factory.json")));
-  const workspace = resolve(flags.workspace || process.env.FACTORY_WORKSPACE || factory.workspace);
+  const key = normalizeProjectKey(flags.key);
+  const workspace = resolve(ROOT, flags.workspace || process.env.FACTORY_WORKSPACE || join("projects", key));
   try {
     const r = await initProject({
       root: ROOT,
       workspace,
       name: String(flags.name),
-      key: String(flags.key),
+      key,
       apply: flags.apply === true,
       log: (m) => console.log(m),
     });
     if (r.dry) console.log("[dry] запусти с --apply, чтобы создать проекты, команду и борды");
-    else console.log(`[ok] проект ${r.project.identifier} инициализирован; state/projects/${r.project.identifier}.json`);
+    else console.log(`[ok] проект ${r.project.identifier} инициализирован; state/projects/${r.project.identifier}.json; workspace=${r.project.workspace}`);
     return 0;
   } catch (e) {
     console.log(`[FAIL] project:init: ${e.message}`);
+    return 1;
+  }
+}
+
+function cmdProjectsList(flags) {
+  const metas = listProjects(ROOT);
+  const factory = loadJsonFile(resolve(flags.factory || join(ROOT, "config", "factory.json")));
+  console.log(`FACTORY\t${factory.workspace}\t(default workspace из config/factory.json)`);
+  for (const m of metas) console.log(formatProjectSummary(m));
+  return 0;
+}
+
+function cmdProjectPm(positional, flags) {
+  const key = normalizeProjectKey(flags.key || positional[1] || "");  if (!key) {
+    console.log("usage: project:pm --key IDEA");
+    return 2;
+  }
+  const meta = readProjectMeta(ROOT, key);
+  if (!meta) {
+    console.log(`[FAIL] проект ${key} не найден в state/projects/${key}.json`);
+    return 1;
+  }
+  const pm = projectPm(meta);
+  console.log(`[project] ${meta.identifier || key} — ${meta.name || ""}`);
+  let wsLabel = "(workspace не задан — перезапусти project:init --apply)";
+  try {
+    wsLabel = resolveProjectWorkspace(ROOT, key, meta);
+  } catch {
+    /* старый state/projects/<KEY>.json без workspace */
+  }
+  console.log(`[workspace] ${wsLabel}`);
+  console.log(`[state] ${projectStatePaths(ROOT, key).stateDir}`);
+  if (!pm?.sessionLink && !pm?.sessionID) {
+    console.log("[FAIL] PM-сессия не записана в state/projects/<KEY>.json; перезапусти project:init --apply");
+    return 1;
+  }
+  console.log(`[pm] ${pm.role || "Product Owner"} | ${pm.title || pm.slot} | ${pm.sessionLink || pm.sessionID}`);
+  for (const s of listProjectSessionLinks(meta)) {
+    console.log(`  ${s.slot}\t${s.role}\t${s.sessionLink || s.sessionID}`);
+  }
+  return 0;
+}
+
+async function cmdTicketIntake(positional, flags) {
+  const key = normalizeProjectKey(flags.project || flags.key || positional[1] || "");
+  if (!key) {
+    console.log("usage: ticket:intake --project IDEA --title '<...>' [--description-file team/requests/r1.md] [--owner product-manager] [--area product-manager-product-owner] [--type task|bug|story] [--priority P0..P3] [--board kanban|sprint] [--done-when '...'] [--mr-files 'docs/x.md'] [--formal-verify tla]");
+    return 2;
+  }
+  try {
+    const r = await createIntakeTicket({ root: ROOT, key, flags, log: (m) => console.log(m) });
+    console.log(`[ok] ticket:intake ${r.ticketId} (${r.board}) -> team/tickets/${r.ticketId}.md; Plane: ${r.url}`);
+    return 0;
+  } catch (e) {
+    console.log(`[FAIL] ticket:intake: ${e.message}`);
     return 1;
   }
 }
@@ -1222,18 +1378,52 @@ async function cmdIngest(flags) {
 }
 
 async function cmdServe(flags) {
-  const { factory, workspace, dispatcher } = await buildDispatcherContext(flags);
   const log = (m) => console.log(m);
+  let contexts;
+  if (flags.project) {
+    const ctx = await buildDispatcherContext(flags);
+    contexts = [
+      {
+        key: normalizeProjectKey(flags.project),
+        isDefault: false,
+        workspace: ctx.workspace,
+        stateDir: ctx.stateDir,
+        dispatcher: ctx.dispatcher,
+        planeBoard: ctx.planeBoard,
+        factory: ctx.factory,
+        planeProjectId: ctx.projectMeta?.plane?.projectId || ctx.planeBoard?.project?.id || null,
+      },
+    ];
+  } else {
+    contexts = await buildProjectContexts(flags);
+  }
+  const defaultCtx = contexts.find((c) => c.isDefault) || contexts[0];
+  const factory = defaultCtx.factory;
   if (flags.once) {
-    const res = await tickOnce({ dispatcher, workspace, factory, log });
-    console.log(`tick: обработано ${res.length}`);
+    let total = 0;
+    for (const ctx of contexts) {
+      const res = await tickOnce({ dispatcher: ctx.dispatcher, workspace: ctx.workspace, factory: ctx.factory, log });
+      total += res.length;
+    }
+    console.log(`tick: обработано ${total}`);
     return 0;
   }
   const port = Number(flags.port || 4310);
   const host = String(flags.host || "127.0.0.1");
-  const server = startServer({ dispatcher, factory, workspace, port, host, log });
-  await new Promise((resolveListen) => server.on("listening", resolveListen));
-  console.log(`[serve] http://${host}:${port} (health, /dispatch, ${factory.planeWebhookPath || "/hooks/plane"}); inbox: ${factory.inboxDir || "inbox"}; Ctrl+C — стоп`);
+  let server;
+  if (contexts.length === 1) {
+    const ctx = contexts[0];
+    server = startServer({ dispatcher: ctx.dispatcher, factory: ctx.factory, workspace: ctx.workspace, port, host, log });
+  } else {
+    server = await startProjectRouter({ contexts, factory, port, host, log });
+  }
+  await new Promise((resolveListen) => {
+    if (server.listening) resolveListen();
+    else server.on("listening", resolveListen);
+  });
+  console.log(
+    `[serve] http://${host}:${port} (health, /dispatch, ${factory.planeWebhookPath || "/hooks/plane"}); проекты: ${contexts.map((c) => c.key).join(", ")}; inbox: ${factory.inboxDir || "inbox"}; Ctrl+C — стоп`,
+  );
   await new Promise((resolveClose) => server.on("close", resolveClose));
   return null;
 }
@@ -1275,6 +1465,9 @@ else if (cmd === "plane:status") code = await cmdPlaneStatus(flags);
 else if (cmd === "plane:up") code = await cmdPlaneUp(flags);
 else if (cmd === "plane:bootstrap") code = await cmdPlaneBootstrap(flags);
 else if (cmd === "project:init") code = await cmdProjectInit(flags);
+else if (cmd === "projects:list") code = cmdProjectsList(flags);
+else if (cmd === "project:pm") code = cmdProjectPm(positional, flags);
+else if (cmd === "ticket:intake") code = await cmdTicketIntake(positional, flags);
 else if (cmd === "workplaces:list") code = cmdWorkplacesList(flags);
 else if (cmd === "agents:install") code = await cmdAgentsInstall(flags);
 else if (cmd === "hire") code = await cmdHire(flags);
@@ -1303,7 +1496,7 @@ else if (cmd === "check") {
   const fm = ferrs.length ? 1 : 0;
   code = code || w || b || e || c || dc || bl || cr || sp || ce || rf || vv || fm;
 } else {
-  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | adrs:check | epics:check | backlog:check | backlog:list | backlog:plan | change-requests:check | sprints:check | ceremonies:check | refinement:check | refinement:board | plane:status | plane:bootstrap | project:init | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | formal:check | serve");
+  console.error("Команды: check | models:check | models:list | models:assign | catalog:snapshot | workspace:init | workspace:check | boards:check | criteria:check | adrs:check | epics:check | backlog:check | backlog:list | backlog:plan | change-requests:check | sprints:check | ceremonies:check | refinement:check | refinement:board | plane:status | plane:bootstrap | project:init | projects:list | project:pm | ticket:intake | workplaces:check | workplaces:list | workplaces:link | agents:install | hire | teach:check | ingest | dispatch | formal:check | serve");
   code = 2;
 }
 if (code !== null && code !== undefined) process.exit(code);

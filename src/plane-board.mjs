@@ -1,13 +1,16 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { PlaneClient, planeConfigFromFactory } from "./plane.mjs";
 
 export class PlaneBoard {
-  constructor({ root, client, cfg }) {
+  constructor({ root, client, cfg, stateDir = null, projectId = null, onlyDefault = false }) {
     this.root = root;
     this.client = client;
     this.cfg = cfg;
-    this.mapPath = join(root, "state", "plane-tickets.json");
+    this.stateDir = stateDir ? resolve(root, stateDir) : join(root, "state");
+    this.onlyProjectId = projectId || null;
+    this.onlyDefault = onlyDefault === true;
+    this.mapPath = join(this.stateDir, "plane-tickets.json");
     this.mapping = existsSync(this.mapPath) ? JSON.parse(readFileSync(this.mapPath, "utf8").replace(/^\uFEFF/, "")) : { tickets: {} };
     this.mapping.tickets = this.mapping.tickets || {};
     this.project = null;
@@ -18,17 +21,17 @@ export class PlaneBoard {
     this.ticketCache = new Map();
   }
 
-  static async create({ root, factory, env = process.env }) {
+  static async create({ root, factory, env = process.env, stateDir = null, projectId = null, onlyDefault = false }) {
     const cfg = planeConfigFromFactory(factory, env);
     if (!cfg.apiKey) return null;
     const client = new PlaneClient({ baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, workspace: cfg.workspace });
-    const pb = new PlaneBoard({ root, client, cfg });
+    const pb = new PlaneBoard({ root, client, cfg, stateDir, projectId, onlyDefault });
     await pb.syncLight();
     return pb;
   }
 
   saveMapping() {
-    mkdirSync(join(this.root, "state"), { recursive: true });
+    mkdirSync(dirname(this.mapPath), { recursive: true });
     writeFileSync(this.mapPath, JSON.stringify(this.mapping, null, 2) + "\n", "utf8");
   }
 
@@ -54,6 +57,15 @@ export class PlaneBoard {
           /* битый state/project пропускаем */
         }
       }
+    }
+    if (this.onlyProjectId) {
+      const only = this.projectsById.get(this.onlyProjectId) || null;
+      this.projectsById = new Map(only ? [[this.onlyProjectId, only]] : []);
+      if (only) this.project = only;
+    } else if (this.onlyDefault) {
+      const only = this.project || null;
+      this.projectsById = new Map(only ? [[only.id, only]] : []);
+      this.project = only;
     }
     this.statesByProject = {};
     for (const pid of this.projectsById.keys()) {

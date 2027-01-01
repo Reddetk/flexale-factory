@@ -11,6 +11,7 @@ import { loadGlobalDenyRules } from "./opencode.mjs";
 import { ensureStates, PROJECT_STATES, ensurePlaneStructure, LABEL_DEFS, STARTER_MODULES, STARTER_CYCLES, PROJECT_VIEWS, syncIssueRelations } from "./plane-bootstrap.mjs";
 import { PlanePagesClient, planePagesConfigFromEnv } from "./plane-pages.mjs";
 import { ensureStaff } from "./staff-auto.mjs";
+import { ensureProjectWorkspace, projectPm, projectStateDir, relProjectPath } from "./projects.mjs";
 
 export { PROJECT_STATES };
 
@@ -75,9 +76,10 @@ export function starterTicketBaseName(projectName, def) {
   return `${projectName}: ${def.title}`;
 }
 
-export function makeTicketIdAllocator({ root, workspace }) {
+export function makeTicketIdAllocator({ root, workspace, stateDir = null }) {
   const used = new Set();
-  const mapPath = join(root, "state", "plane-tickets.json");
+  const baseState = stateDir ? resolve(root, stateDir) : join(root, "state");
+  const mapPath = join(baseState, "plane-tickets.json");
   if (existsSync(mapPath)) {
     try {
       for (const id of Object.keys(JSON.parse(readFileSync(mapPath, "utf8")).tickets || {})) used.add(id);
@@ -209,6 +211,10 @@ export async function initProject({ root, workspace, name, key, apply = false, l
   const planeCfgFile = loadJson(resolve(root, "config", "plane.json"));
   const planeCfg = planeConfigFromFactory({ ...factory, plane: planeCfgFile }, env);
   if (!planeCfg.apiKey) throw new Error("PLANE_API_KEY не задан");
+  const projectKey = identifier;
+  const workspacePath = workspace ? resolve(root, workspace) : resolve(root, "projects", identifier);
+  const wsPlan = ensureProjectWorkspace({ root, workspace: workspacePath, key: projectKey, apply, log });
+  log(`[workspace] ${wsPlan.workspace}${wsPlan.apply ? ` (файлов скопировано=${wsPlan.copied}, git=${wsPlan.gitInitialized ? "init" : "есть"})` : " (dry — будет создан при --apply)"}`);
   const plane = new PlaneClient({ baseUrl: planeCfg.baseUrl, apiKey: planeCfg.apiKey, workspace: planeCfg.workspace });
 
   const workplaces = loadJson(resolve(root, "config", "workplaces.json"));
@@ -235,15 +241,16 @@ export async function initProject({ root, workspace, name, key, apply = false, l
   const ocPath = join(env.USERPROFILE || env.HOME || "", ".config", "opencode", "opencode.json");
   const knownMcp = existsSync(ocPath) ? loadKnownMcp(ocPath) : [];
   const globalDenyRules = existsSync(ocPath) ? loadGlobalDenyRules(JSON.parse(readFileSync(ocPath, "utf8"))) : [];
-  const stateDir = resolve(root, factory.stateDir || "state");
-  const projectsDir = join(stateDir, "projects");
+  const globalStateDir = resolve(root, factory.stateDir || "state");
+  const projectsDir = join(globalStateDir, "projects");
+  const projStateDir = projectStateDir(root, identifier);
   const projStatePath = join(projectsDir, `${identifier}.json`);
   const prev = existsSync(projStatePath) ? JSON.parse(readFileSync(projStatePath, "utf8")) : {};
   const prevTeam = new Map((prev.team || []).map((t) => [t.slot, t]));
 
   let installedAgents = false;
   if (apply) {
-    for (const r of installAgentFiles(root, workspace, factory.agentFiles || [])) {
+    for (const r of installAgentFiles(root, workspacePath, factory.agentFiles || [])) {
       if (r.changed) log(`[agents] ${r.changed ? "updated" : "same"} ${r.target}`);
     }
     installedAgents = true;
@@ -256,7 +263,7 @@ export async function initProject({ root, workspace, name, key, apply = false, l
     const username = `${identifier.toLowerCase()}-${m.username}`;
     const email = `${m.username}@${identifier.toLowerCase()}.flexale.local`;
     const password = prevTeam.get(m.slot)?.password || `Fx-${randomBytes(6).toString("hex")}!`;
-    let session = readWorkplaceState(stateDir, slot.id);
+    let session = readWorkplaceState(projStateDir, slot.id);
     let sessionID = session?.sessionID || null;
     let sessionTitle = session?.title || null;
     if (apply) {
@@ -266,7 +273,7 @@ export async function initProject({ root, workspace, name, key, apply = false, l
         const r = await hireSlot({
           slot,
           resolved,
-          workspace,
+          workspace: workspacePath,
           root,
           client: opencode,
           config: factory,
@@ -274,8 +281,10 @@ export async function initProject({ root, workspace, name, key, apply = false, l
           globalDenyRules,
           apply: true,
           teach: false,
+          stateDir: projStateDir,
+          projectKey,
         });
-        session = readWorkplaceState(stateDir, slot.id);
+        session = readWorkplaceState(projStateDir, slot.id);
         sessionID = r.sessionID || session?.sessionID;
         sessionTitle = r.title || session?.title;
         log(`[session] создана для ${m.role}: ${sessionTitle} (${sessionID}) — Teach не запускался (teach:false)`);
@@ -307,12 +316,14 @@ export async function initProject({ root, workspace, name, key, apply = false, l
     if (factory.staffAuto !== false) {
       const staffRes = await ensureStaff({
         root,
-        workspace,
+        workspace: workspacePath,
         factory,
         slots,
         client: opencode,
         knownMcp,
         globalDenyRules,
+        stateDir: projStateDir,
+        projectKey,
         log,
       });
       log(`[staff-auto] active=${staffRes.active}/${staffRes.total}, нанято=${staffRes.hired}, пересоздано=${staffRes.recreated}, активировано=${staffRes.activated}, ошибок=${staffRes.failed}`);
@@ -357,7 +368,7 @@ export async function initProject({ root, workspace, name, key, apply = false, l
       const base = String(it.name || "").replace(/^T-\d{4}\s*/, "");
       if (base) existingByBase.set(base, it);
     }
-    const nextTicketId = makeTicketIdAllocator({ root, workspace });
+    const nextTicketId = makeTicketIdAllocator({ root, workspace: workspacePath, stateDir: projStateDir });
     const starterTickets = [];
     const starterLinks = [];
     for (const def of STARTER_TICKET_DEFS) {
@@ -431,6 +442,8 @@ export async function initProject({ root, workspace, name, key, apply = false, l
     const projectState = {
       name: projectName,
       identifier,
+      workspace: workspacePath,
+      stateDir: relProjectPath(root, projStateDir),
       createdAt: prev.createdAt || new Date().toISOString(),
       plane: {
         baseUrl: planeCfg.baseUrl,
@@ -447,13 +460,22 @@ export async function initProject({ root, workspace, name, key, apply = false, l
         pageId,
       },
       team: team,
+      pm: projectPm({ team }),
       starterTickets: starterTickets,
     };
+    writeJson(join(workspacePath, "team", "project.json"), {
+      key: identifier,
+      name: projectName,
+      workspace: workspacePath,
+      factoryRoot: root,
+      plane: { baseUrl: planeCfg.baseUrl, workspace: planeCfg.workspace, projectId: project.id },
+    });
     writeJson(projStatePath, projectState);
     return { ok: true, project: projectState };
   }
 
   // dry-run
+  log(`[dry] workspace: ${workspacePath} (будет создан/дополнен из workspace-template при --apply)`);
   log(`[dry] Plane project ${identifier}: ${PROJECT_STATES.map((s) => s.name).join(" → ")}`);
   log(`[dry] labels: ${LABEL_DEFS.length} (board:kanban, board:scrum, factory-auto, type:*, priority:P0..P3)`);
   log(`[dry] features: modules=true, cycles=true, views=true, pages=true; views=${PROJECT_VIEWS.map((v) => v.name).join(", ")}`);

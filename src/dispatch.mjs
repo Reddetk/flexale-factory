@@ -173,6 +173,8 @@ export class Dispatcher {
     boards = null,
     planeBoard = null,
     formalRunner = null,
+    stateDir = null,
+    projectKey = null,
   }) {
     this.root = root;
     this.workspace = workspace;
@@ -186,10 +188,12 @@ export class Dispatcher {
     this.sleep = sleep;
     this.log = log;
     this.formalRunner = formalRunner;
+    this._stateDir = stateDir;
+    this.projectKey = projectKey;
   }
 
   get stateDir() {
-    return resolve(this.root, this.factory.stateDir || "state");
+    return this._stateDir ? resolve(this.root, this._stateDir) : resolve(this.root, this.factory.stateDir || "state");
   }
   get slotsDir() {
     return join(this.stateDir, "workplaces");
@@ -717,7 +721,7 @@ export class Dispatcher {
       // Документация проекта: публикуем страницу тикета/плана в Plane Project Pages (если включено).
       if (this.factory.docsSync === true) {
         try {
-          const mapPath = join(this.root, "state", "plane-tickets.json");
+          const mapPath = this.planeBoard?.mapPath || join(this.stateDir, "plane-tickets.json");
           if (existsSync(mapPath)) {
             const m = JSON.parse(readFileSync(mapPath, "utf8")).tickets?.[ticketId];
             if (m?.projectId) {

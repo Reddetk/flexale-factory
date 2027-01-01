@@ -71,9 +71,11 @@ export async function ensureStaff({
   knownMcp = null,
   globalDenyRules = null,
   apply = true,
+  stateDir: stateDirOverride = null,
+  projectKey = null,
   log = () => {},
 }) {
-  const stateDir = resolve(root, factory.stateDir || "state");
+  const stateDir = resolve(root, stateDirOverride || factory.stateDir || "state");
   const models = modelsCfg || readJson(join(root, "config", "models.json"), { aliases: {} });
   const catalog = snapshot || readJson(join(root, "config", "catalog.snapshot.json"), []);
   let known = knownMcp;
@@ -116,6 +118,8 @@ export async function ensureStaff({
         globalDenyRules: deny,
         apply,
         teach: false,
+        stateDir,
+        projectKey,
       });
       if (!apply) {
         res.results.push({ slot: slot.id, action: r.action, status: before?.status || "missing" });
@@ -145,6 +149,7 @@ export async function ensureStaff({
         config: factory,
         apply: true,
         minBytes,
+        stateDir,
       });
       const after = readWorkplaceState(stateDir, slot.id);
       if (after?.status === "active") res.active++;

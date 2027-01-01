@@ -21,6 +21,25 @@
   mutation benchmark — 5/5 дефектов модели пойманы `COUNTEREXAMPLE`; пилот 3×2 — см.
   `docs/FORMAL-VERIFY.md` и `experiments/formal-verify/RESULTS.md`.
 
+## Проекты в OpenCode (per-project workspace + PM)
+
+- `src/projects.mjs` — реестр `state/projects/<KEY>.json` (`workspace`, `plane`, `team`, `pm`),
+  `state/projects/<KEY>/{workplaces,runs,plane-tickets.json,formal,runner-seen.json}`,
+  `ensureProjectWorkspace` (копия `workspace-template`, `git init`), `projectPm`.
+- `project:init` принимает `--workspace` (по умолчанию `projects/<KEY>`), создаёт/дополняет
+  workspace, пишет `team/project.json`, создаёт сессии команды в workspace проекта, хранит
+  `workplaces` в `state/projects/<KEY>/`, PM-ссылку — в `state/projects/<KEY>.json`.
+- `hireSlot`/`ensureStaff`/`teachCheck`/`Dispatcher`/`PlaneBoard`/`runner` принимают
+  `stateDir` (и `projectKey`/`projectId`); `PlaneBoard` умеет `onlyDefault`/`projectId`;
+  `startProjectRouter` (`src/router.mjs`) поднимает внутренние серверы per-project и роутит
+  `/hooks/plane` по project id, `/hooks/gitlab` и `/dispatch` по тикету/проекту.
+- CLI: `projects:list`, `project:pm --key KEY`, `ticket:intake --project KEY --title ...`
+  (`src/ticket-intake.mjs`: Plane issue + локальный тикет + mapping), `serve --project KEY`.
+- PM intake: `workspace-template/team/skills/intake.md` + `team/frames/po.md` обязанность 0;
+  `factory.intake-skill` в инструкциях PM-сессии; shell-разрешение `node *src/cli.mjs ticket:intake *`.
+- Тесты: `test/projects.test.mjs`, `test/ticket-intake.test.mjs`, `test/router.test.mjs`;
+  всего 111 тестов. Подробно — `docs/HUMAN-WORKFLOW.md`.
+
 ## Что уже есть
 
 - `config/models.json` — **фасад моделей**: алиасы `llm:<tier>:<caps>` и пользовательские имена,

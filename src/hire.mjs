@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { buildPermissions } from "./permissions.mjs";
+import { normalizeProjectKey } from "./projects.mjs";
 
 const ANIMALS = [
   "fox", "owl", "bear", "wolf", "lynx", "otter", "badger", "falcon", "heron", "panda",
@@ -35,8 +36,8 @@ function sessionTitle(animal, slot) {
   return `${animal}-${slot.position}`;
 }
 
-export function buildInstructions(slot) {
-  return {
+export function buildInstructions(slot, { projectKey = null } = {}) {
+  const out = {
     "factory.role": JSON.stringify({
       slot: slot.id,
       position: slot.position,
@@ -50,6 +51,9 @@ export function buildInstructions(slot) {
     "factory.model-alias": slot.model,
     "factory.teach-sources": JSON.stringify(slot.teach?.sources || []),
   };
+  if (slot.position === "product-manager") out["factory.intake-skill"] = "team/skills/intake.md";
+  if (projectKey) out["factory.project"] = normalizeProjectKey(projectKey);
+  return out;
 }
 
 export function teachPrompt(slot, resolved, workspace) {
@@ -134,13 +138,14 @@ export function scaffoldSkill(slot, workspace) {
   return true;
 }
 
-export async function hireSlot({ slot, resolved, workspace, root, client, config, knownMcp, globalDenyRules, apply, teach = true }) {
-  const stateDir = resolve(root, config.stateDir || "state");
+export async function hireSlot({ slot, resolved, workspace, root, client, config, knownMcp, globalDenyRules, apply, teach = true, stateDir: stateDirOverride = null, projectKey = null }) {
+  const stateDir = resolve(root, stateDirOverride || config.stateDir || "state");
   const agent = slot.toolsDenied ? config.agents.verifier : config.agents.worker;
   const existing = readWorkplaceState(stateDir, slot.id);
   const now = new Date().toISOString();
   const animal = pickAnimal(stateDir, slot.id);
-  const title = existing?.title || sessionTitle(animal, slot);
+  const baseTitle = sessionTitle(animal, slot);
+  const title = existing?.title || (projectKey ? `${normalizeProjectKey(projectKey)}: ${baseTitle}` : baseTitle);
 
   if (!apply) {
     return {
@@ -150,7 +155,7 @@ export async function hireSlot({ slot, resolved, workspace, root, client, config
       model: resolved.model,
       animal,
       title,
-      instructions: Object.keys(buildInstructions(slot)).length,
+      instructions: Object.keys(buildInstructions(slot, { projectKey })).length,
       permissions: buildPermissions(slot, { knownMcp, globalDenyRules }).length,
     };
   }
@@ -161,7 +166,7 @@ export async function hireSlot({ slot, resolved, workspace, root, client, config
     const modelMatches = aliveModel.providerID === resolved.providerID && aliveModel.id === resolved.id;
     const agentMatches = !alive?.agent || alive.agent === agent;
     if (alive && modelMatches && agentMatches) {
-      for (const [key, value] of Object.entries(buildInstructions(slot))) {
+      for (const [key, value] of Object.entries(buildInstructions(slot, { projectKey }))) {
         await client.putInstruction(existing.sessionID, key, value);
       }
       if (!existing.animal || existing.title !== title || existing.board !== slot.board) {
@@ -187,9 +192,9 @@ export async function hireSlot({ slot, resolved, workspace, root, client, config
     model: { providerID: resolved.providerID, id: resolved.id },
     location: { directory: workspace },
     permissions,
-    metadata: { factory: { slot: slot.id, position: slot.position, specialization: slot.specialization, animal } },
+    metadata: { factory: { slot: slot.id, position: slot.position, specialization: slot.specialization, animal, ...(projectKey ? { project: normalizeProjectKey(projectKey) } : {}) } },
   });
-  for (const [key, value] of Object.entries(buildInstructions(slot))) {
+  for (const [key, value] of Object.entries(buildInstructions(slot, { projectKey }))) {
     await client.putInstruction(session.id, key, value);
   }
   const needsTeach = !slot.toolsDenied && teach !== false;
@@ -219,8 +224,8 @@ export async function hireSlot({ slot, resolved, workspace, root, client, config
   return { action: "hired", slot: slot.id, sessionID: session.id, status: state.status, animal, title };
 }
 
-export function teachCheck({ slot, workspace, root, config, apply, minBytes = 200 }) {
-  const stateDir = resolve(root, config.stateDir || "state");
+export function teachCheck({ slot, workspace, root, config, apply, minBytes = 200, stateDir: stateDirOverride = null }) {
+  const stateDir = resolve(root, stateDirOverride || config.stateDir || "state");
   const st = readWorkplaceState(stateDir, slot.id);
   if (!st) return { slot: slot.id, ok: false, reason: "слот ещё не нанят" };
   if (st.status === "active") return { slot: slot.id, ok: true, reason: "уже active" };

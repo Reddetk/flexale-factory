@@ -39,6 +39,9 @@
   `factory.intake-skill` в инструкциях PM-сессии; shell-разрешение `node *src/cli.mjs ticket:intake *`.
 - Тесты: `test/projects.test.mjs`, `test/ticket-intake.test.mjs`, `test/router.test.mjs`;
   всего 111 тестов. Подробно — `docs/HUMAN-WORKFLOW.md`.
+- Telegram: `.opencode/skills/factory-ops/SKILL.md` (оператор проектов в OpenCode/Telegram),
+  `scripts/install-telegram-commands.mjs` (local-command `/factory_projects` для
+  `@grinev/opencode-telegram-bot`), `make new-project NAME=... KEY=...`, `docs/TELEGRAM.md`.
 
 ## Что уже есть
 

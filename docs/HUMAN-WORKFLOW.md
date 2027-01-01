@@ -86,6 +86,13 @@ OpenCode показывает отдельные проекты. Старые г
 - `/dispatch` — по полю `project` или по файлу тикета;
 - `/health` — список активных проектов.
 
+## Telegram
+
+Фабрика работает через существующий `@grinev/opencode-telegram-bot` (MIT): в боте
+используй `/projects` → `flexale-factory`, `/sessions` → оператор/PM, `/skills` →
+`factory-ops`. Новый проект: `make new-project NAME=... KEY=...` или скажи оператору
+«создай новый проект KEY Name». Подробнее — `docs/TELEGRAM.md`.
+
 ## Ограничения текущей версии
 
 - `project:init --apply` создаёт/активирует штат проекта (Teach может занять время).
